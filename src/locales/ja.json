@@ -82,6 +82,12 @@
   "shareLink": "リンクを共有",
   "copyShareLink": "共有リンクをコピー",
   "shareDescription": "抽選条件と結果を共有",
+  "loadShareLink": "共有リンクを読み込む",
+  "shareLinkPlaceholder": "共有リンクを貼り付けてください...",
+  "load": "読み込む",
+  "invalidShareLink": "共有リンクを読み込めなかったよ。リンクを確認してね。",
+  "shareLinkLoaded": "共有内容を読み込んだよ！",
+  "shareLinkLoadedButton": "読み込み完了！",
   "savePlayers": "プレイヤーリストをブラウザに保存",
   "playerLists": "プレイヤーリスト",
   "languageSettings": "言語設定",
@@ -123,4 +129,3 @@
   "intervalDisabled": "無効（手動のみ）",
   "updateError": "更新エラー"
 }
-

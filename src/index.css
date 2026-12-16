@@ -70,3 +70,28 @@ html,
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background-color: #fefd4a;
 }
+
+@keyframes share-link-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-8px);
+  }
+  40%,
+  80% {
+    transform: translateX(8px);
+  }
+}
+
+.share-link-shake {
+  animation: share-link-shake 350ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .share-link-shake {
+    animation: none;
+  }
+}

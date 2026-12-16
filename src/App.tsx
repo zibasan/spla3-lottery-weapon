@@ -11,11 +11,7 @@ import {
   type WeaponCategory,
 } from "./data/weapons";
 import { ALL_WEAPONS, drawWeapons, type LotteryWeapon } from "./utils/lottery";
-import {
-  decodeShareToken,
-  encodeShareToken,
-  type SharePayload,
-} from "./utils/share";
+import { decodeShareToken, encodeShareToken, type SharePayload } from "./utils/share";
 
 function App() {
   const { t, i18n } = useTranslation();
@@ -45,20 +41,18 @@ function App() {
     rule: "random" | "categoryRandom" | "variety";
   }
 
-  const [selectedCategories, setSelectedCategories] = useState<
-    WeaponCategory[]
-  >([...WEAPON_CATEGORIES]);
-  const [selectedSubspecies, setSelectedSubspecies] = useState<
-    SubspeciesType[]
-  >([...SUBSPECIES_TYPES]);
+  const [selectedCategories, setSelectedCategories] = useState<WeaponCategory[]>([
+    ...WEAPON_CATEGORIES,
+  ]);
+  const [selectedSubspecies, setSelectedSubspecies] = useState<SubspeciesType[]>([
+    ...SUBSPECIES_TYPES,
+  ]);
   const [players, setPlayers] = useState<Player[]>([
     { id: "1", name: t("player1") },
     { id: "2", name: t("player2") },
   ]);
   const [allowDuplicates, setAllowDuplicates] = useState<boolean>(false);
-  const [lotteryRule, setLotteryRule] = useState<
-    "random" | "categoryRandom" | "variety"
-  >("random");
+  const [lotteryRule, setLotteryRule] = useState<"random" | "categoryRandom" | "variety">("random");
   const [results, setResults] = useState<PlayerResult[]>([]);
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
   const [isSheetOpen, setIsSheetOpen] = useState<boolean>(false);
@@ -72,6 +66,11 @@ function App() {
   const [isLanguageMenuOpen, setIsLanguageMenuOpen] = useState<boolean>(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isOtherMenuOpen, setIsOtherMenuOpen] = useState(false);
+  const [shareImportText, setShareImportText] = useState("");
+  const [isShareImportOpen, setIsShareImportOpen] = useState(false);
+  const [shareImportError, setShareImportError] = useState(false);
+  const [shareImportShake, setShareImportShake] = useState(0);
+  const [shareImportDone, setShareImportDone] = useState(false);
   const [excludedWeapons, setExcludedWeapons] = useState<string[]>([]);
   const [templates, setTemplates] = useState<PlayerTemplate[]>([]);
   const [templateName, setTemplateName] = useState("");
@@ -82,16 +81,12 @@ function App() {
   const [persistPlayers, setPersistPlayers] = useState(false);
   const [isRolling, setIsRolling] = useState(false);
   const [expandedTemplateIds, setExpandedTemplateIds] = useState<string[]>([]);
-  const [_editingTemplateId, _setEditingTemplateId] = useState<string | null>(
-    null,
-  );
+  const [_editingTemplateId, _setEditingTemplateId] = useState<string | null>(null);
   const [detailSection, setDetailSection] = useState<
     "excluded" | "players" | "templates" | "animation" | "updates"
   >("excluded");
   const language = i18n.language === "en" ? "en" : "ja";
-  const [shareFormat, setShareFormat] = useState<"markdown" | "plain">(
-    "markdown",
-  );
+  const [shareFormat, setShareFormat] = useState<"markdown" | "plain">("markdown");
   const leftPanelRef = usePanelRef();
   const historyButtonRef = useRef<HTMLButtonElement>(null);
   const historyMenuRef = useRef<HTMLDivElement>(null);
@@ -117,29 +112,20 @@ function App() {
   const isPortable = Boolean(window.electron?.isPortable);
 
   // macOS判定（ウィンドウコントロールの位置が左か右かの判断に使用）
-  const isMac =
-    typeof window !== "undefined" && navigator.userAgent.includes("Macintosh");
+  const isMac = typeof window !== "undefined" && navigator.userAgent.includes("Macintosh");
 
   // アップデート関連State
   const [updateStatus, setUpdateStatus] = useState<
-    | "idle"
-    | "checking"
-    | "available"
-    | "downloading"
-    | "downloaded"
-    | "not-available"
-    | "error"
+    "idle" | "checking" | "available" | "downloading" | "downloaded" | "not-available" | "error"
   >("idle");
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<number>(0);
   const [updateErrorMsg, setUpdateErrorMsg] = useState<string | null>(null);
-  const [autoDownloadUpdates, setAutoDownloadUpdates] = useState<boolean>(
-    () => {
-      if (typeof localStorage === "undefined") return true;
-      const saved = localStorage.getItem("spla3-auto-download-updates");
-      return saved !== null ? saved === "true" : true;
-    },
-  );
+  const [autoDownloadUpdates, setAutoDownloadUpdates] = useState<boolean>(() => {
+    if (typeof localStorage === "undefined") return true;
+    const saved = localStorage.getItem("spla3-auto-download-updates");
+    return saved !== null ? saved === "true" : true;
+  });
   const [updateCheckInterval, setUpdateCheckInterval] = useState<number>(() => {
     if (typeof localStorage === "undefined") return 4;
     const saved = localStorage.getItem("spla3-update-check-interval");
@@ -269,21 +255,15 @@ function App() {
               if (tokenParam) {
                 shared = await decodeShareToken(tokenParam);
               } else if (shareParam) {
-                shared = JSON.parse(
-                  decodeURIComponent(shareParam),
-                ) as SharePayload;
+                shared = JSON.parse(decodeURIComponent(shareParam)) as SharePayload;
               }
               if (shared && Array.isArray(shared.results)) {
                 const restoredPlayers =
                   Array.isArray(shared.players) && shared.players.length > 0
                     ? shared.players
                     : shared.results.map((r) => r.player);
-                setSelectedCategories(
-                  shared.categories ?? [...WEAPON_CATEGORIES],
-                );
-                setSelectedSubspecies(
-                  shared.subspecies ?? [...SUBSPECIES_TYPES],
-                );
+                setSelectedCategories(shared.categories ?? [...WEAPON_CATEGORIES]);
+                setSelectedSubspecies(shared.subspecies ?? [...SUBSPECIES_TYPES]);
                 setAllowDuplicates(shared.allowDuplicates ?? false);
                 setLotteryRule(shared.rule ?? "random");
                 if (restoredPlayers.length > 0) {
@@ -383,24 +363,19 @@ function App() {
     };
 
     document.addEventListener("pointerdown", handleOutsidePointerDown);
-    return () =>
-      document.removeEventListener("pointerdown", handleOutsidePointerDown);
+    return () => document.removeEventListener("pointerdown", handleOutsidePointerDown);
   }, [isHistoryOpen]);
 
   useEffect(() => {
     if (!isShareMenuOpen) return;
     const handleOutsidePointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (
-        shareButtonRef.current?.contains(target) ||
-        shareMenuRef.current?.contains(target)
-      )
+      if (shareButtonRef.current?.contains(target) || shareMenuRef.current?.contains(target))
         return;
       setIsShareMenuOpen(false);
     };
     document.addEventListener("pointerdown", handleOutsidePointerDown);
-    return () =>
-      document.removeEventListener("pointerdown", handleOutsidePointerDown);
+    return () => document.removeEventListener("pointerdown", handleOutsidePointerDown);
   }, [isShareMenuOpen]);
 
   useEffect(() => {
@@ -408,18 +383,14 @@ function App() {
 
     const handleOutsidePointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (
-        githubButtonRef.current?.contains(target) ||
-        githubMenuRef.current?.contains(target)
-      ) {
+      if (githubButtonRef.current?.contains(target) || githubMenuRef.current?.contains(target)) {
         return;
       }
       setIsGithubMenuOpen(false);
     };
 
     document.addEventListener("pointerdown", handleOutsidePointerDown);
-    return () =>
-      document.removeEventListener("pointerdown", handleOutsidePointerDown);
+    return () => document.removeEventListener("pointerdown", handleOutsidePointerDown);
   }, [isGithubMenuOpen]);
 
   useEffect(() => {
@@ -437,15 +408,13 @@ function App() {
     };
 
     document.addEventListener("pointerdown", handleOutsidePointerDown);
-    return () =>
-      document.removeEventListener("pointerdown", handleOutsidePointerDown);
+    return () => document.removeEventListener("pointerdown", handleOutsidePointerDown);
   }, [isLanguageMenuOpen]);
 
   useEffect(() => {
     if (!isOtherMenuOpen) return;
     const handleOutside = (event: PointerEvent) => {
-      if (!otherMenuRef.current?.contains(event.target as Node))
-        setIsOtherMenuOpen(false);
+      if (!otherMenuRef.current?.contains(event.target as Node)) setIsOtherMenuOpen(false);
     };
     document.addEventListener("pointerdown", handleOutside);
     return () => document.removeEventListener("pointerdown", handleOutside);
@@ -453,8 +422,7 @@ function App() {
 
   useEffect(
     () => () => {
-      if (rollingTimerRef.current)
-        window.clearInterval(rollingTimerRef.current);
+      if (rollingTimerRef.current) window.clearInterval(rollingTimerRef.current);
     },
     [],
   );
@@ -482,18 +450,9 @@ function App() {
         ...history,
       ].slice(0, 10);
       setHistory(nextHistory);
-      localStorage.setItem(
-        "spla3-lottery-history",
-        JSON.stringify(nextHistory),
-      );
+      localStorage.setItem("spla3-lottery-history", JSON.stringify(nextHistory));
     },
-    [
-      allowDuplicates,
-      history,
-      lotteryRule,
-      selectedCategories,
-      selectedSubspecies,
-    ],
+    [allowDuplicates, history, lotteryRule, selectedCategories, selectedSubspecies],
   );
 
   const togglePanel = () => {
@@ -555,24 +514,18 @@ function App() {
   };
 
   const updatePlayerName = (id: string, newName: string) => {
-    setPlayers((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, name: newName } : p)),
-    );
+    setPlayers((prev) => prev.map((p) => (p.id === id ? { ...p, name: newName } : p)));
   };
 
   const toggleCategory = (category: WeaponCategory) => {
     setSelectedCategories((prev) =>
-      prev.includes(category)
-        ? prev.filter((c) => c !== category)
-        : [...prev, category],
+      prev.includes(category) ? prev.filter((c) => c !== category) : [...prev, category],
     );
   };
 
   const toggleSubspecies = (subspecies: SubspeciesType) => {
     setSelectedSubspecies((prev) =>
-      prev.includes(subspecies)
-        ? prev.filter((c) => c !== subspecies)
-        : [...prev, subspecies],
+      prev.includes(subspecies) ? prev.filter((c) => c !== subspecies) : [...prev, subspecies],
     );
   };
 
@@ -629,8 +582,7 @@ function App() {
       setResults(makeResults());
     }, 80);
     window.setTimeout(() => {
-      if (rollingTimerRef.current)
-        window.clearInterval(rollingTimerRef.current);
+      if (rollingTimerRef.current) window.clearInterval(rollingTimerRef.current);
       rollingTimerRef.current = null;
       const newResults = makeResults();
       setResults(newResults);
@@ -675,11 +627,7 @@ function App() {
   // Enterキーでも抽選できるようにする
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key !== "Enter" ||
-        isShortage ||
-        event.target instanceof HTMLButtonElement
-      ) {
+      if (event.key !== "Enter" || isShortage || event.target instanceof HTMLButtonElement) {
         return;
       }
       event.preventDefault();
@@ -703,15 +651,11 @@ function App() {
       return true;
     });
 
-    const otherResults = results.filter(
-      (r) => r.player.id !== playerId && r.weapon !== null,
-    );
+    const otherResults = results.filter((r) => r.player.id !== playerId && r.weapon !== null);
 
     // バラエティルールのときは、他のプレイヤーが使用しているカテゴリを除外
     if (lotteryRule === "variety") {
-      const otherCategories = new Set(
-        otherResults.map((r) => r.weapon?.category),
-      );
+      const otherCategories = new Set(otherResults.map((r) => r.weapon?.category));
       pool = pool.filter((w) => !otherCategories.has(w.category));
     }
 
@@ -724,13 +668,9 @@ function App() {
     }
 
     // 被りなし設定の場合は、他のプレイヤーが現在持っているブキを除外
-    const otherAssignedNames = allowDuplicates
-      ? []
-      : otherResults.map((r) => r.weapon?.name);
+    const otherAssignedNames = allowDuplicates ? [] : otherResults.map((r) => r.weapon?.name);
 
-    const availablePool = pool.filter(
-      (w) => !otherAssignedNames.includes(w.name),
-    );
+    const availablePool = pool.filter((w) => !otherAssignedNames.includes(w.name));
     if (availablePool.length === 0) {
       return;
     }
@@ -739,9 +679,7 @@ function App() {
     const newWeapon = availablePool[randomIndex];
 
     setResults((prev) =>
-      prev.map((r) =>
-        r.player.id === playerId ? { ...r, weapon: newWeapon } : r,
-      ),
+      prev.map((r) => (r.player.id === playerId ? { ...r, weapon: newWeapon } : r)),
     );
   };
 
@@ -863,33 +801,19 @@ function App() {
       context.fill();
       context.fillStyle = "#ffffff";
       context.font = `700 22px 'Google Sans Code', 'LINE Seed JP', sans-serif`;
-      context.fillText(
-        `#${index + 1} ${player.name || `${t("player")} ${index + 1}`}`,
-        74,
-        y + 43,
-      );
+      context.fillText(`#${index + 1} ${player.name || `${t("player")} ${index + 1}`}`, 74, y + 43);
       context.fillStyle = "#FEFD4A";
       context.font = `700 18px ${imageFont}, sans-serif`;
-      context.fillText(
-        t(`weaponCategories.${weapon?.category}`) ?? t("none"),
-        350,
-        y + 31,
-      );
+      context.fillText(t(`weaponCategories.${weapon?.category}`) ?? t("none"), 350, y + 31);
       context.fillStyle = "#ffffff";
       context.font =
-        language === "ja"
-          ? `700 24px 'LINE Seed JP', sans-serif`
-          : `700 24px 'Inter', sans-serif`;
-      const weaponName =
-        (language === "ja" ? weapon?.name : weapon?.nameEn) ??
-        t("noMatchWeapons");
+        language === "ja" ? `700 24px 'LINE Seed JP', sans-serif` : `700 24px 'Inter', sans-serif`;
+      const weaponName = (language === "ja" ? weapon?.name : weapon?.nameEn) ?? t("noMatchWeapons");
       context.fillText(weaponName, 350, y + 57);
       if (weapon?.ruby) {
         const rubyIndex = weaponName.indexOf(weapon.ruby.target);
         if (rubyIndex >= 0) {
-          const prefixWidth = context.measureText(
-            weaponName.slice(0, rubyIndex),
-          ).width;
+          const prefixWidth = context.measureText(weaponName.slice(0, rubyIndex)).width;
           const targetWidth = context.measureText(weapon.ruby.target).width;
           context.font = `600 12px 'LINE Seed JP', sans-serif`;
           context.fillStyle = "#FEFD4A";
@@ -943,11 +867,7 @@ function App() {
         title={t("postDesc")}
         className="order-3 flex w-fit items-center justify-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white active:scale-95 font-button cursor-pointer max-lg:w-full max-lg:justify-self-end"
       >
-        <svg
-          aria-hidden="true"
-          className="w-3 h-3 fill-current"
-          viewBox="0 0 24 24"
-        >
+        <svg aria-hidden="true" className="w-3 h-3 fill-current" viewBox="0 0 24 24">
           <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
         </svg>
         <span>{t("post")}</span>
@@ -983,9 +903,7 @@ function App() {
   const renderHistoryContent = () => (
     <div className="space-y-2">
       {history.length === 0 ? (
-        <p className="py-4 text-center text-xs text-slate-500">
-          {t("noHistory")}
-        </p>
+        <p className="py-4 text-center text-xs text-slate-500">{t("noHistory")}</p>
       ) : (
         history.map((item) => (
           <button
@@ -1008,9 +926,7 @@ function App() {
               {item.results
                 .map(
                   (result) =>
-                    (language === "ja"
-                      ? result.weapon?.name
-                      : result.weapon?.nameEn) ?? t("none"),
+                    (language === "ja" ? result.weapon?.name : result.weapon?.nameEn) ?? t("none"),
                 )
                 .join(" ／ ")}
             </span>
@@ -1031,27 +947,15 @@ function App() {
     </div>
   );
 
-  function WeaponName({
-    weapon,
-    muted = false,
-  }: {
-    weapon: LotteryWeapon;
-    muted?: boolean;
-  }) {
+  function WeaponName({ weapon, muted = false }: { weapon: LotteryWeapon; muted?: boolean }) {
     if (language === "en") {
       return (
-        <span className={`inline-block ${muted ? "text-slate-500" : ""}`}>
-          {weapon.nameEn}
-        </span>
+        <span className={`inline-block ${muted ? "text-slate-500" : ""}`}>{weapon.nameEn}</span>
       );
     }
 
     if (!weapon.ruby) {
-      return (
-        <span className={`inline-block ${muted ? "text-slate-500" : ""}`}>
-          {weapon.name}
-        </span>
-      );
+      return <span className={`inline-block ${muted ? "text-slate-500" : ""}`}>{weapon.name}</span>;
     }
 
     const { target, text } = weapon.ruby;
@@ -1073,9 +977,74 @@ function App() {
     );
   }
 
+  const importShareLink = async () => {
+    setShareImportError(false);
+    setShareImportDone(false);
+    try {
+      const input = shareImportText.trim();
+      let token: string | null = null;
+      let legacy: string | null = null;
+      try {
+        const parsedUrl = new URL(input, window.location.origin);
+        token = parsedUrl.searchParams.get("s");
+        legacy = parsedUrl.searchParams.get("share");
+      } catch {
+        // 下で形式不正として扱う
+      }
+      let shared: SharePayload | null = null;
+      if (token) {
+        shared = await decodeShareToken(token);
+      } else if (legacy) {
+        shared = JSON.parse(decodeURIComponent(legacy)) as SharePayload;
+      }
+      if (!shared || !Array.isArray(shared.results)) throw new Error("Invalid share link");
+      const restoredPlayers =
+        Array.isArray(shared.players) && shared.players.length > 0
+          ? shared.players
+          : shared.results.map((result) => result.player);
+      setSelectedCategories(shared.categories ?? [...WEAPON_CATEGORIES]);
+      setSelectedSubspecies(shared.subspecies ?? [...SUBSPECIES_TYPES]);
+      setAllowDuplicates(shared.allowDuplicates ?? false);
+      setLotteryRule(shared.rule ?? "random");
+      if (restoredPlayers.length > 0) setPlayers(restoredPlayers);
+      setResults(shared.results);
+      setExcludedWeapons(shared.excludedWeapons ?? []);
+      setShareImportDone(true);
+      closeShareImport();
+    } catch {
+      setShareImportError(true);
+      setShareImportShake((count) => count + 1);
+    }
+  };
+
+  const closeShareImport = () => {
+    setShareImportText("");
+    setShareImportError(false);
+    setIsShareImportOpen(false);
+  };
+
+  useEffect(() => {
+    if (!shareImportDone) return;
+    const timer = window.setTimeout(() => setShareImportDone(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [shareImportDone]);
+
   // 設定コンポーネント（PC左ペイン・スマホ設定画面・ボトムシートで共通使用）
   const renderSettings = () => (
     <>
+      <button
+        type="button"
+        onClick={() => {
+          setShareImportError(false);
+          setShareImportDone(false);
+          setIsShareImportOpen(true);
+        }}
+        className={`flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed py-2 text-xs font-bold transition cursor-pointer font-button ${shareImportDone ? "border-emerald-400/60 text-emerald-300" : "border-slate-700 text-slate-400 hover:border-[#FEFD4A]/60 hover:text-[#FEFD4A]"}`}
+      >
+        <lucideReact.Link2 className="h-4 w-4" />
+        <span>{shareImportDone ? t("shareLinkLoadedButton") : t("loadShareLink")}</span>
+      </button>
+
       {/* カテゴリ絞り込み */}
       <section className="bg-slate-800/80 border border-slate-700 rounded-2xl p-5 lg:p-6 shadow-xl">
         <div className="mb-3 flex items-center justify-between gap-3">
@@ -1176,9 +1145,7 @@ function App() {
       {/* プレイヤー設定エリア */}
       <section className="bg-slate-800/80 border border-slate-700 rounded-2xl p-5 lg:p-6 shadow-xl space-y-4">
         <div>
-          <span className="text-sm font-bold text-slate-300 select-none">
-            {t("drawRule")}
-          </span>
+          <span className="text-sm font-bold text-slate-300 select-none">{t("drawRule")}</span>
           <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
             {(
               [
@@ -1231,10 +1198,7 @@ function App() {
                   className={`absolute top-0.5 left-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[10px] font-black leading-none text-slate-700 shadow-[0_1px_4px_rgba(0,0,0,0.55)] transition-transform ${allowDuplicates ? "translate-x-4" : ""}`}
                 >
                   {allowDuplicates ? (
-                    <lucideReact.Check
-                      className="h-2.5 w-2.5"
-                      strokeWidth={3}
-                    />
+                    <lucideReact.Check className="h-2.5 w-2.5" strokeWidth={3} />
                   ) : (
                     <lucideReact.X className="h-2.5 w-2.5" strokeWidth={3} />
                   )}
@@ -1297,9 +1261,7 @@ function App() {
           {/* 上段（スマホ） / 左側（PC）: プレイヤー名 */}
           <div className="flex items-center justify-between lg:justify-start gap-2.5 shrink-0 min-w-28">
             <div className="flex items-center gap-2 rounded-xl bg-violet-700/80 border border-violet-400/40 px-3 py-2 shadow-inner">
-              <span className="text-ms font-bold text-white font-number">
-                #{index + 1}
-              </span>
+              <span className="text-ms font-bold text-white font-number">#{index + 1}</span>
               <span className="font-bold text-white font-result text-base">
                 {player.name || `プレイヤー${index + 1}`}
               </span>
@@ -1347,9 +1309,7 @@ function App() {
                 )}
               </div>
             ) : (
-              <p className="text-rose-400 text-xs py-1 font-result">
-                {t("noWeapon")}
-              </p>
+              <p className="text-rose-400 text-xs py-1 font-result">{t("noWeapon")}</p>
             )}
 
             {/* PCの再抽選ボタン */}
@@ -1420,12 +1380,7 @@ function App() {
             type="button"
             onClick={() =>
               setDetailSection(
-                value as
-                  | "excluded"
-                  | "players"
-                  | "templates"
-                  | "animation"
-                  | "updates",
+                value as "excluded" | "players" | "templates" | "animation" | "updates",
               )
             }
             className={`mb-1 w-full rounded-xl px-3 py-2 text-left text-sm font-bold cursor-pointer transition ${detailSection === value ? "bg-[#6A46FE] text-white" : "text-slate-400 hover:bg-slate-800 hover:text-white"}`}
@@ -1454,8 +1409,7 @@ function App() {
             {ALL_WEAPONS.map((weapon) => {
               const checked = excludedWeapons.includes(weapon.name);
               const limitReached =
-                !checked &&
-                excludedWeapons.length >= Math.max(0, ALL_WEAPONS.length - 10);
+                !checked && excludedWeapons.length >= Math.max(0, ALL_WEAPONS.length - 10);
               return (
                 <button
                   key={weapon.name}
@@ -1473,9 +1427,7 @@ function App() {
                   <span
                     className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-md border ${checked ? "border-[#FEFD4A] bg-[#FEFD4A] text-slate-900" : "border-slate-500"}`}
                   >
-                    {checked && (
-                      <lucideReact.Check className="h-3 w-3" strokeWidth={3} />
-                    )}
+                    {checked && <lucideReact.Check className="h-3 w-3" strokeWidth={3} />}
                   </span>
                   <span className="max-w-full overflow-hidden whitespace-normal wrap-break-word">
                     {language === "ja" ? weapon.name : weapon.nameEn}
@@ -1489,10 +1441,7 @@ function App() {
           <h3 className="mb-2 font-bold text-white">{t("playerLists")}</h3>
           <div className="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-3 text-sm text-slate-200">
             <span>{t("savePlayers")}</span>
-            <DetailToggle
-              checked={persistPlayers}
-              onChange={setPersistPlayers}
-            />
+            <DetailToggle checked={persistPlayers} onChange={setPersistPlayers} />
           </div>
         </section>
         <section className={detailSection === "templates" ? "" : "hidden"}>
@@ -1507,9 +1456,7 @@ function App() {
             <button
               type="button"
               onClick={() => {
-                const name =
-                  templateName.trim() ||
-                  `${t("template")} ${templates.length + 1}`;
+                const name = templateName.trim() || `${t("template")} ${templates.length + 1}`;
                 setTemplates((prev) =>
                   [
                     ...prev,
@@ -1542,9 +1489,7 @@ function App() {
                       <button
                         type="button"
                         onClick={() => {
-                          setPlayers(
-                            template.players.map((player) => ({ ...player })),
-                          );
+                          setPlayers(template.players.map((player) => ({ ...player })));
                           setIsDetailsOpen(false);
                         }}
                         className="min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-left text-sm font-bold text-slate-200 cursor-pointer transition hover:bg-slate-700 hover:text-[#FEFD4A]"
@@ -1577,9 +1522,7 @@ function App() {
                           if (nextName)
                             setTemplates((prev) =>
                               prev.map((item) =>
-                                item.id === template.id
-                                  ? { ...item, name: nextName }
-                                  : item,
+                                item.id === template.id ? { ...item, name: nextName } : item,
                               ),
                             );
                         }}
@@ -1591,9 +1534,7 @@ function App() {
                         type="button"
                         title={t("deleteTemplate")}
                         onClick={() =>
-                          setTemplates((prev) =>
-                            prev.filter((item) => item.id !== template.id),
-                          )
+                          setTemplates((prev) => prev.filter((item) => item.id !== template.id))
                         }
                         className="rounded-lg p-2 transition text-slate-300 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
                       >
@@ -1622,10 +1563,7 @@ function App() {
           <h3 className="mb-2 font-bold text-white">{t("lotteryAnimation")}</h3>
           <div className="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-3 text-sm text-slate-200">
             <span>{t("enableAnimation")}</span>
-            <DetailToggle
-              checked={animationEnabled}
-              onChange={setAnimationEnabled}
-            />
+            <DetailToggle checked={animationEnabled} onChange={setAnimationEnabled} />
           </div>
           <div className="mt-2 flex items-center justify-between rounded-lg bg-slate-800 px-3 py-3 text-sm text-slate-200">
             <span
@@ -1668,11 +1606,7 @@ function App() {
           )}
           <div className="mt-2 rounded-lg bg-slate-800 px-3 py-3">
             <div className="mb-2 flex items-center justify-between text-sm text-slate-200">
-              <span
-                className={
-                  !animationEnabled ? "text-slate-500" : "text-slate-200"
-                }
-              >
+              <span className={!animationEnabled ? "text-slate-500" : "text-slate-200"}>
                 {t("animationDuration")}
               </span>
               <span
@@ -1688,9 +1622,7 @@ function App() {
               step="100"
               value={animationDuration}
               disabled={!animationEnabled}
-              onChange={(event) =>
-                setAnimationDuration(Number(event.target.value))
-              }
+              onChange={(event) => setAnimationDuration(Number(event.target.value))}
               className="h-2 w-full cursor-ew-resize appearance-none rounded-full bg-slate-600 accent-[#FEFD4A] disabled:cursor-not-allowed disabled:opacity-40 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-[#FEFD4A]"
             />
           </div>
@@ -1706,10 +1638,7 @@ function App() {
                   checked={autoDownloadUpdates}
                   onChange={(checked) => {
                     setAutoDownloadUpdates(checked);
-                    localStorage.setItem(
-                      "spla3-auto-download-updates",
-                      String(checked),
-                    );
+                    localStorage.setItem("spla3-auto-download-updates", String(checked));
                     window.electronAPI?.setAutoDownload(checked);
                   }}
                 />
@@ -1734,10 +1663,7 @@ function App() {
                   onChange={(event) => {
                     const hours = Number(event.target.value);
                     setUpdateCheckInterval(hours);
-                    localStorage.setItem(
-                      "spla3-update-check-interval",
-                      String(hours),
-                    );
+                    localStorage.setItem("spla3-update-check-interval", String(hours));
                     window.electronAPI?.setCheckInterval(hours);
                   }}
                   className="h-2 w-full cursor-ew-resize appearance-none rounded-full bg-slate-600 accent-[#FEFD4A] [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-[#FEFD4A]"
@@ -1752,9 +1678,7 @@ function App() {
               {/* 手動確認ボタンとステータス表示 */}
               <div className="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-3 text-sm text-slate-200">
                 <div className="flex flex-col">
-                  <span className="font-bold text-white">
-                    {t("checkForUpdates")}
-                  </span>
+                  <span className="font-bold text-white">{t("checkForUpdates")}</span>
                   <span className="text-xs text-slate-400 mt-0.5">
                     {updateStatus === "checking" && t("checkingForUpdates")}
                     {updateStatus === "available" &&
@@ -1762,19 +1686,14 @@ function App() {
                     {updateStatus === "downloading" &&
                       t("downloadingUpdate", { percent: downloadProgress })}
                     {updateStatus === "downloaded" && t("updateDownloaded")}
-                    {updateStatus === "not-available" &&
-                      t("updateNotAvailable")}
-                    {updateStatus === "error" &&
-                      (updateErrorMsg || t("updateError"))}
+                    {updateStatus === "not-available" && t("updateNotAvailable")}
+                    {updateStatus === "error" && (updateErrorMsg || t("updateError"))}
                     {updateStatus === "idle" && `v${packageJson.version}`}
                   </span>
                 </div>
                 <button
                   type="button"
-                  disabled={
-                    updateStatus === "checking" ||
-                    updateStatus === "downloading"
-                  }
+                  disabled={updateStatus === "checking" || updateStatus === "downloading"}
                   onClick={() => {
                     setUpdateStatus("checking");
                     window.electronAPI?.checkForUpdates();
@@ -1863,24 +1782,14 @@ function App() {
       {/* ヘッダー */}
       <header
         className="sticky top-0 z-40 flex h-14 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/95 px-4 backdrop-blur"
-        style={
-          isElectron
-            ? ({ WebkitAppRegion: "drag" } as React.CSSProperties)
-            : undefined
-        }
+        style={isElectron ? ({ WebkitAppRegion: "drag" } as React.CSSProperties) : undefined}
       >
         <div
           className="flex items-center gap-3"
-          style={
-            isElectron
-              ? ({ WebkitAppRegion: "no-drag" } as React.CSSProperties)
-              : undefined
-          }
+          style={isElectron ? ({ WebkitAppRegion: "no-drag" } as React.CSSProperties) : undefined}
         >
           {/* macOSのウィンドウコントロール（左側）のスペーサー */}
-          {isElectron && isMac && (
-            <div className="w-16 shrink-0" aria-hidden="true" />
-          )}
+          {isElectron && isMac && <div className="w-16 shrink-0" aria-hidden="true" />}
           {/* 左ペイン開閉ボタン */}
           <button
             type="button"
@@ -1896,9 +1805,7 @@ function App() {
           </button>
           <h1
             className={`text-xl lg:text-2xl tracking-wider text-[#FEFD4A] select-none ${
-              language === "ja"
-                ? "font-title-ja"
-                : "font-title-en font-extrabold"
+              language === "ja" ? "font-title-ja" : "font-title-en font-extrabold"
             }`}
           >
             {t("title")}
@@ -1909,11 +1816,7 @@ function App() {
         </div>
         <div
           className="flex items-center gap-2"
-          style={
-            isElectron
-              ? ({ WebkitAppRegion: "no-drag" } as React.CSSProperties)
-              : undefined
-          }
+          style={isElectron ? ({ WebkitAppRegion: "no-drag" } as React.CSSProperties) : undefined}
         >
           {/* Electron アップデートボタン (1. ダウンロード可能時) */}
           {isElectron && updateStatus === "available" && !isPortable && (
@@ -1939,9 +1842,7 @@ function App() {
               className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-200 shadow-sm"
             >
               <lucideReact.RotateCw className="h-4 w-4 animate-spin text-[#FEFD4A]" />
-              <span className="font-number font-bold text-[#FEFD4A]">
-                {downloadProgress}%
-              </span>
+              <span className="font-number font-bold text-[#FEFD4A]">{downloadProgress}%</span>
             </div>
           )}
 
@@ -2195,9 +2096,7 @@ function App() {
                     className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-bold text-slate-300 transition hover:bg-[#6A46FE] hover:text-white cursor-pointer"
                   >
                     {label}
-                    {language === value && (
-                      <lucideReact.Check className="h-4 w-4 text-[#FEFD4A]" />
-                    )}
+                    {language === value && <lucideReact.Check className="h-4 w-4 text-[#FEFD4A]" />}
                   </button>
                 ))}
               </div>
@@ -2233,21 +2132,15 @@ function App() {
                 className="custom-scrollbar absolute right-0 top-11 z-40 hidden max-h-[calc(100vh-5rem)] w-80 overflow-x-hidden overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl lg:block"
               >
                 <div className="mb-3 flex items-center justify-between">
-                  <span className="text-sm font-bold text-white">
-                    {t("history")}
-                  </span>
-                  <span className="text-[11px] text-slate-500">
-                    {t("max10")}
-                  </span>
+                  <span className="text-sm font-bold text-white">{t("history")}</span>
+                  <span className="text-[11px] text-slate-500">{t("max10")}</span>
                 </div>
                 {renderHistoryContent()}
               </div>
             )}
           </div>
           {/* Windowsのウィンドウコントロール（右側）のスペーサー */}
-          {isElectron && !isMac && (
-            <div className="w-36 shrink-0" aria-hidden="true" />
-          )}
+          {isElectron && !isMac && <div className="w-36 shrink-0" aria-hidden="true" />}
         </div>
       </header>
 
@@ -2480,9 +2373,7 @@ function App() {
               className="relative z-10 flex max-h-[75vh] min-h-0 flex-col rounded-t-3xl border-t border-slate-700 bg-slate-900 shadow-2xl"
             >
               <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
-                <span className="text-sm font-bold text-white">
-                  {t("history")}
-                </span>
+                <span className="text-sm font-bold text-white">{t("history")}</span>
                 <button
                   type="button"
                   onClick={() => setIsHistoryOpen(false)}
@@ -2499,6 +2390,81 @@ function App() {
         )}
       </div>
 
+      {isShareImportOpen && (
+        <div className="fixed inset-0 z-80 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label={t("closeMenu")}
+            className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+            onClick={closeShareImport}
+          />
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="share-import-title"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void importShareLink();
+            }}
+            className="relative z-10 w-full max-w-2xl rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl"
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <h2 id="share-import-title" className="text-lg font-bold text-white">
+                {t("loadShareLink")}
+              </h2>
+              <button
+                type="button"
+                onClick={closeShareImport}
+                aria-label={t("closeMenu")}
+                className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+              >
+                <lucideReact.X className="h-5 w-5" />
+              </button>
+            </div>
+            <textarea
+              key={shareImportShake}
+              id="share-link-import"
+              rows={4}
+              autoFocus
+              value={shareImportText}
+              onChange={(event) => {
+                setShareImportText(event.target.value);
+                setShareImportError(false);
+                setShareImportDone(false);
+              }}
+              placeholder={t("shareLinkPlaceholder")}
+              className={`w-full resize-none h-37.75 break-all rounded-lg border bg-slate-800 px-3 py-2.5 font-number text-sm text-white placeholder:font-sans placeholder:text-slate-500 focus:outline-none ${shareImportError ? "share-link-shake border-red-400 focus:border-red-400" : "border-slate-600 focus:border-[#FEFD4A]"}`}
+            />
+            {shareImportError && (
+              <p role="alert" className="mt-2 text-sm text-red-400">
+                {t("invalidShareLink")}
+              </p>
+            )}
+            {shareImportDone && (
+              <p role="status" className="mt-2 text-sm text-emerald-400">
+                {t("shareLinkLoaded")}
+              </p>
+            )}
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeShareImport}
+                className="rounded-lg cursor-pointer px-4 py-2 text-sm font-bold text-slate-300 transition hover:bg-slate-800"
+              >
+                {t("close")}
+              </button>
+              <button
+                type="submit"
+                disabled={!shareImportText.trim()}
+                className="rounded-lg cursor-pointer bg-[#FEFD4A] px-6 py-2 text-sm font-bold disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-900 transition hover:bg-yellow-300 disabled:opacity-50"
+              >
+                {t("load")}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {isDetailsOpen && (
         <div className="fixed inset-0 z-70 flex items-end justify-center lg:items-center lg:p-8 animate-in fade-in duration-150">
           <button
@@ -2510,9 +2476,7 @@ function App() {
           <div className="relative z-10 flex max-h-[85vh] w-full flex-col rounded-t-3xl border-t border-slate-700 bg-slate-900 shadow-2xl animate-in slide-in-from-bottom duration-200 lg:h-[min(720px,90vh)] lg:max-h-[90vh] lg:max-w-4xl lg:rounded-3xl lg:border lg:slide-in-from-bottom-0 lg:zoom-in-95">
             <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
               <div className="flex min-w-0 items-center gap-2">
-                <h2 className="truncate font-bold text-white">
-                  {t("detailsSettings")}
-                </h2>
+                <h2 className="truncate font-bold text-white">{t("detailsSettings")}</h2>
                 <select
                   aria-label={t("detailsSettings")}
                   value={detailSection}
@@ -2532,9 +2496,7 @@ function App() {
                   <option value="players">{t("playerLists")}</option>
                   <option value="templates">{t("playerTemplates")}</option>
                   <option value="animation">{t("lotteryAnimation")}</option>
-                  {isElectron && (
-                    <option value="updates">{t("appUpdates")}</option>
-                  )}
+                  {isElectron && <option value="updates">{t("appUpdates")}</option>}
                 </select>
               </div>
               <button
