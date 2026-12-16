@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.0](https://github.com/zibasan/spla3-lottery-weapon/compare/v0.17.0...v0.18.0) (2026-12-16)
+
+
+### Features
+
+* 埋め込みに表示される情報を設定 ([ba0c30e](https://github.com/zibasan/spla3-lottery-weapon/commit/ba0c30e5d6a5bff532a340afbb11b67de1f5b890))
+* 埋め込みに表示される情報を設定 ([b0990f6](https://github.com/zibasan/spla3-lottery-weapon/commit/b0990f6ef6ca12fdeb79744d04e22c7f3a532a22))
+
 ## [0.17.0](https://github.com/zibasan/spla3-lottery-weapon/compare/v0.16.4...v0.17.0) (2026-10-04)
 
 
