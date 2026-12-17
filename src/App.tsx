@@ -116,6 +116,7 @@ function App() {
   const languageMenuRef = useRef<HTMLDivElement>(null);
   const otherMenuRef = useRef<HTMLDivElement>(null);
   const rollingTimerRef = useRef<number | null>(null);
+  const rollingFinalTimerRef = useRef<number | null>(null);
   const rollAudioRef = useRef<HTMLAudioElement | null>(null);
   const resultAudioRef = useRef<HTMLAudioElement | null>(null);
   const detailSettingsLoadedRef = useRef(false);
@@ -447,7 +448,8 @@ function App() {
 
   useEffect(
     () => () => {
-      if (rollingTimerRef.current) window.clearInterval(rollingTimerRef.current);
+      if (rollingTimerRef.current !== null) window.clearInterval(rollingTimerRef.current);
+      if (rollingFinalTimerRef.current !== null) window.clearTimeout(rollingFinalTimerRef.current);
     },
     [],
   );
@@ -579,7 +581,7 @@ function App() {
   }, []);
 
   const handleDraw = useCallback(() => {
-    if (isRolling || isResultLocked) return;
+    if (isResultLocked) return;
     const makeResults = (): PlayerResult[] => {
       const drawnWeapons = drawWeapons({
         categories: selectedCategories,
@@ -594,6 +596,23 @@ function App() {
         weapon: drawnWeapons[index] ?? null,
       }));
     };
+    const finishRoll = (finalResults: PlayerResult[]) => {
+      if (rollingTimerRef.current !== null) window.clearInterval(rollingTimerRef.current);
+      if (rollingFinalTimerRef.current !== null) {
+        window.clearTimeout(rollingFinalTimerRef.current);
+      }
+      rollingTimerRef.current = null;
+      rollingFinalTimerRef.current = null;
+      setResults(finalResults);
+      saveHistory(finalResults);
+      stopLotteryRollSound();
+      playLotterySound(true);
+      setIsRolling(false);
+    };
+    if (isRolling) {
+      finishRoll(makeResults());
+      return;
+    }
     if (!animationEnabled || animationDuration <= 0) {
       const newResults = makeResults();
       setResults(newResults);
@@ -606,15 +625,9 @@ function App() {
     rollingTimerRef.current = window.setInterval(() => {
       setResults(makeResults());
     }, 80);
-    window.setTimeout(() => {
-      if (rollingTimerRef.current) window.clearInterval(rollingTimerRef.current);
-      rollingTimerRef.current = null;
-      const newResults = makeResults();
-      setResults(newResults);
-      saveHistory(newResults);
-      stopLotteryRollSound();
-      playLotterySound(true);
-      setIsRolling(false);
+    rollingFinalTimerRef.current = window.setTimeout(() => {
+      rollingFinalTimerRef.current = null;
+      finishRoll(makeResults());
     }, animationDuration);
   }, [
     allowDuplicates,
@@ -2401,11 +2414,11 @@ function App() {
                   <button
                     type="button"
                     onClick={handleDraw}
-                    disabled={isShortage || isRolling || isResultLocked}
-                    className={`min-w-0 flex-1 bg-[#FEFD4A] hover:bg-[#FEFD4A] disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] text-slate-900 font-black font-button rounded-2xl shadow-lg transition duration-150 cursor-pointer ${isResultLocked ? "py-3 text-base" : "py-4 text-lg"}`}
+                    disabled={isResultLocked || (!isRolling && isShortage)}
+                    className={`min-w-0 flex-1 ${isRolling ? "bg-[#6A46FE] text-white hover:bg-[#6A46FE]" : "bg-[#FEFD4A] text-slate-900 hover:bg-[#FEFD4A]"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button rounded-2xl shadow-lg transition duration-150 cursor-pointer ${isResultLocked ? "py-3 text-base" : "py-4 text-lg"}`}
                   >
                     {isRolling
-                      ? t("rolling")
+                      ? t("skipAnimation")
                       : isResultLocked
                         ? t("resultLocked")
                         : availableWeaponCount === 0
@@ -2487,11 +2500,11 @@ function App() {
               <button
                 type="button"
                 onClick={handleDraw}
-                disabled={isShortage || isRolling || isResultLocked}
-                className="min-w-0 flex-1 bg-[#FEFD4A] hover:bg-[#FEFD4A] disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] text-slate-900 font-black font-button text-lg py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer"
+                disabled={isResultLocked || (!isRolling && isShortage)}
+                className={`min-w-0 flex-1 ${isRolling ? "bg-[#6A46FE] text-white hover:bg-[#6A46FE]" : "bg-[#FEFD4A] text-slate-900 hover:bg-[#FEFD4A]"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button text-lg py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer`}
               >
                 {isRolling
-                  ? t("rolling")
+                  ? <><lucideReact.FastForward className="mr-2 inline h-5 w-5" />{t("skipAnimation")}</>
                   : isResultLocked
                     ? t("resultLocked")
                     : availableWeaponCount === 0
@@ -2526,12 +2539,16 @@ function App() {
               <button
                 type="button"
                 onClick={handleDraw}
-                disabled={isShortage || isRolling || isResultLocked}
-                className={`min-w-0 ${isResultLocked ? "flex-[1.2] px-1 py-3 text-xs leading-tight" : "flex-[1.5] py-3.5 text-base"} bg-[#FEFD4A] hover:bg-[#FEFD4A] disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] text-slate-900 font-black font-button rounded-2xl shadow-lg transition duration-150 cursor-pointer flex items-center justify-center gap-2`}
+                disabled={isResultLocked || (!isRolling && isShortage)}
+                className={`min-w-0 ${isResultLocked ? "flex-[1.2] px-1 py-3 text-xs leading-tight" : "flex-[1.5] py-3.5 text-base"} ${isRolling ? "bg-[#6A46FE] text-white hover:bg-[#6A46FE]" : "bg-[#FEFD4A] text-slate-900 hover:bg-[#FEFD4A]"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button rounded-2xl shadow-lg transition duration-150 cursor-pointer flex items-center justify-center gap-2`}
               >
-                {!isResultLocked && <lucideReact.RotateCcw className="h-5 w-5 shrink-0" />}
+                {isRolling ? (
+                  <lucideReact.FastForward className="h-5 w-5 shrink-0" />
+                ) : (
+                  !isResultLocked && <lucideReact.RotateCcw className="h-5 w-5 shrink-0" />
+                )}
                 <span className="min-w-0 text-center">
-                  {isRolling ? t("rolling") : isResultLocked ? t("resultLocked") : t("drawShort")}
+                  {isRolling ? t("skipAnimation") : isResultLocked ? t("resultLocked") : t("drawShort")}
                 </span>
               </button>
               {renderResultLockButton("mobile")}
@@ -2584,11 +2601,11 @@ function App() {
                     setIsSheetOpen(false);
                     handleDraw();
                   }}
-                  disabled={isShortage || isRolling || isResultLocked}
-                  className="w-full bg-[#FEFD4A] hover:bg-[#FEFD4A] disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] text-slate-900 font-black font-button text-base py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer"
+                  disabled={isResultLocked || (!isRolling && isShortage)}
+                  className={`w-full ${isRolling ? "bg-[#6A46FE] text-white hover:bg-[#6A46FE]" : "bg-[#FEFD4A] text-slate-900 hover:bg-[#FEFD4A]"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button text-base py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer`}
                 >
                   {isRolling
-                    ? t("rolling")
+                    ? t("skipAnimation")
                     : isResultLocked
                       ? t("resultLocked")
                       : isShortage

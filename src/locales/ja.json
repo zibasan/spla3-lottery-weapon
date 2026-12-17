@@ -83,6 +83,7 @@
   "showTemplatePlayers": "登録プレイヤーを表示",
   "renameTemplate": "テンプレート名を変更",
   "rolling": "抽選中...",
+  "skipAnimation": "演出をスキップ",
   "enableLotterySound": "音を鳴らす",
   "showWeaponFuriganaPrefix": "ブキ名に",
   "furiganaKanji": "振",
