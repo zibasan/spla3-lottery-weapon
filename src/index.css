@@ -90,8 +90,55 @@ html,
   animation: share-link-shake 350ms ease-in-out;
 }
 
+@property --lock-fill {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes lock-hold-fill {
+  from {
+    --lock-fill: 0deg;
+  }
+  to {
+    --lock-fill: 360deg;
+  }
+}
+
+.lock-hold-fill {
+  --lock-fill: 0deg;
+  background: conic-gradient(from 0deg, #fefd4a var(--lock-fill), #fca5a5 var(--lock-fill));
+  animation: lock-hold-fill 1.2s linear forwards;
+}
+
+.lock-button-shake {
+  animation: share-link-shake 350ms ease-in-out;
+}
+
+@keyframes unlock-hint-lifecycle {
+  0% {
+    opacity: 0;
+  }
+  8%,
+  84% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.unlock-hint-lifecycle {
+  animation: unlock-hint-lifecycle 2.6s linear forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .share-link-shake {
+    animation: none;
+  }
+  .lock-hold-fill,
+  .lock-button-shake,
+  .unlock-hint-lifecycle {
     animation: none;
   }
 }

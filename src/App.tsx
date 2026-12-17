@@ -1,5 +1,12 @@
 import * as lucideReact from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { SiGithub } from "react-icons/si";
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
@@ -85,6 +92,10 @@ function App() {
   const [soundVolume, setSoundVolume] = useState(0.7);
   const [persistPlayers, setPersistPlayers] = useState(false);
   const [isRolling, setIsRolling] = useState(false);
+  const [isResultLocked, setIsResultLocked] = useState(false);
+  const [isUnlockHolding, setIsUnlockHolding] = useState(false);
+  const [showUnlockHint, setShowUnlockHint] = useState(false);
+  const [lockButtonShake, setLockButtonShake] = useState(0);
   const [expandedTemplateIds, setExpandedTemplateIds] = useState<string[]>([]);
   const [_editingTemplateId, _setEditingTemplateId] = useState<string | null>(null);
   const [detailSection, setDetailSection] = useState<
@@ -109,6 +120,9 @@ function App() {
   const detailSettingsLoadedRef = useRef(false);
   const shareUrlCacheRef = useRef(new Map<string, Promise<string>>());
   const toastTimerRef = useRef<number | null>(null);
+  const unlockHoldTimerRef = useRef<number | null>(null);
+  const unlockHintTimerRef = useRef<number | null>(null);
+  const unlockHoldCompletedRef = useRef(false);
 
   // Electron環境検出
   const isElectron =
@@ -560,7 +574,7 @@ function App() {
   }, []);
 
   const handleDraw = useCallback(() => {
-    if (isRolling) return;
+    if (isRolling || isResultLocked) return;
     const makeResults = (): PlayerResult[] => {
       const drawnWeapons = drawWeapons({
         categories: selectedCategories,
@@ -603,6 +617,7 @@ function App() {
     animationEnabled,
     excludedWeapons,
     isRolling,
+    isResultLocked,
     lotteryRule,
     players,
     saveHistory,
@@ -614,6 +629,7 @@ function App() {
 
   const restoreHistory = (item: LotteryHistory) => {
     setResults(item.results);
+    setIsResultLocked(false);
     const restoredPlayers = item.results.map((r) => r.player);
     if (restoredPlayers.length > 0) {
       setPlayers(restoredPlayers);
@@ -633,7 +649,12 @@ function App() {
   // Enterキーでも抽選できるようにする
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Enter" || isShortage || event.target instanceof HTMLButtonElement) {
+      if (
+        event.key !== "Enter" ||
+        isShortage ||
+        isResultLocked ||
+        event.target instanceof HTMLButtonElement
+      ) {
         return;
       }
       event.preventDefault();
@@ -642,10 +663,11 @@ function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isShortage, handleDraw]);
+  }, [isShortage, isResultLocked, handleDraw]);
 
   // プレイヤーごとの個別再抽選
   const handleRedrawSingle = (playerId: string) => {
+    if (isResultLocked) return;
     let pool = ALL_WEAPONS.filter((w) => {
       if (!selectedCategories.includes(w.category)) {
         return false;
@@ -1043,6 +1065,7 @@ function App() {
     setLotteryRule(shared.rule ?? "random");
     if (restoredPlayers.length > 0) setPlayers(restoredPlayers);
     setResults(shared.results);
+    setIsResultLocked(false);
     setExcludedWeapons(shared.excludedWeapons ?? []);
     setShareImportPreview(null);
     setShareImportDone(true);
@@ -1069,6 +1092,139 @@ function App() {
   useEffect(
     () => () => {
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    },
+    [],
+  );
+
+  const showUnlockHintMessage = () => {
+    setShowUnlockHint(true);
+    setLockButtonShake((count) => count + 1);
+    if (unlockHintTimerRef.current !== null) {
+      window.clearTimeout(unlockHintTimerRef.current);
+    }
+    unlockHintTimerRef.current = window.setTimeout(() => {
+      setShowUnlockHint(false);
+      unlockHintTimerRef.current = null;
+    }, 2600);
+  };
+
+  const startUnlockHold = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!isResultLocked || isRolling) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    unlockHoldCompletedRef.current = false;
+    setShowUnlockHint(false);
+    if (unlockHintTimerRef.current !== null) {
+      window.clearTimeout(unlockHintTimerRef.current);
+      unlockHintTimerRef.current = null;
+    }
+    setIsUnlockHolding(true);
+    unlockHoldTimerRef.current = window.setTimeout(() => {
+      unlockHoldTimerRef.current = null;
+      unlockHoldCompletedRef.current = true;
+      setIsResultLocked(false);
+      setIsUnlockHolding(false);
+      setShowUnlockHint(false);
+      if (unlockHintTimerRef.current !== null) {
+        window.clearTimeout(unlockHintTimerRef.current);
+        unlockHintTimerRef.current = null;
+      }
+    }, 1200);
+  };
+
+  const finishUnlockHold = () => {
+    if (unlockHoldTimerRef.current === null) {
+      if (unlockHoldCompletedRef.current) {
+        window.setTimeout(() => {
+          unlockHoldCompletedRef.current = false;
+        }, 0);
+      }
+      return;
+    }
+    if (unlockHoldTimerRef.current !== null) {
+      window.clearTimeout(unlockHoldTimerRef.current);
+      unlockHoldTimerRef.current = null;
+      setIsUnlockHolding(false);
+      showUnlockHintMessage();
+    }
+  };
+
+  const cancelUnlockHold = () => {
+    if (unlockHoldTimerRef.current !== null) {
+      window.clearTimeout(unlockHoldTimerRef.current);
+      unlockHoldTimerRef.current = null;
+    }
+    setIsUnlockHolding(false);
+    unlockHoldCompletedRef.current = false;
+  };
+
+  const handleLockButtonClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    if (unlockHoldCompletedRef.current) {
+      unlockHoldCompletedRef.current = false;
+      return;
+    }
+    if (isResultLocked) {
+      if (event.detail === 0) showUnlockHintMessage();
+      return;
+    }
+    setIsResultLocked(true);
+    setShowUnlockHint(false);
+    if (unlockHintTimerRef.current !== null) {
+      window.clearTimeout(unlockHintTimerRef.current);
+      unlockHintTimerRef.current = null;
+    }
+  };
+
+  const renderResultLockButton = (size: "mobile" | "desktop") => (
+    <div className="relative shrink-0">
+      {showUnlockHint && isResultLocked && (
+        <div
+          key={lockButtonShake}
+          role="status"
+          className={`unlock-hint-lifecycle pointer-events-none z-100 mb-2 w-max max-w-56 rounded-xl bg-[#FEFD4A] px-3 py-2 text-center text-xs font-bold text-slate-900 shadow-lg ${size === "mobile" ? "fixed bottom-20 right-4" : "absolute bottom-full left-0"}`}
+          onAnimationEnd={(event) => {
+            if (event.animationName === "unlock-hint-lifecycle") setShowUnlockHint(false);
+          }}
+        >
+          {t("holdToUnlockHint")}
+          <span
+            className={`absolute -bottom-1 h-2.5 w-2.5 rotate-45 bg-[#FEFD4A] ${size === "mobile" ? "right-6" : "left-6"}`}
+          />
+        </div>
+      )}
+      <button
+        type="button"
+        aria-label={t(isResultLocked ? "unlockResult" : "lockResult")}
+        aria-pressed={isResultLocked}
+        title={t(isResultLocked ? "unlockResult" : "lockResult")}
+        disabled={results.length === 0 || isRolling}
+        onClick={handleLockButtonClick}
+        onPointerDown={startUnlockHold}
+        onPointerUp={finishUnlockHold}
+        onPointerCancel={cancelUnlockHold}
+        onContextMenu={(event) => event.preventDefault()}
+        onDragStart={(event) => event.preventDefault()}
+        key={lockButtonShake}
+        className={`flex select-none touch-none items-center justify-center gap-2 rounded-2xl shadow-lg transition active:scale-95 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${isResultLocked ? (size === "desktop" ? "h-16 w-32 px-2" : "h-14 w-26 px-2") : size === "desktop" ? "h-16 w-16" : "h-14 w-14"} ${isResultLocked ? "bg-red-300 text-slate-900 hover:bg-red-300" : "border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"} ${isUnlockHolding ? "lock-hold-fill" : ""} ${showUnlockHint ? "lock-button-shake" : ""}`}
+      >
+        {isResultLocked ? (
+          <>
+            <lucideReact.LockKeyhole className="h-6 w-6 shrink-0" />
+            <span className="whitespace-pre-line text-[11px] font-bold leading-tight text-center">
+              {t("holdToUnlockButton")}
+            </span>
+          </>
+        ) : (
+          <lucideReact.LockKeyholeOpen className="h-6 w-6" />
+        )}
+      </button>
+    </div>
+  );
+
+  useEffect(
+    () => () => {
+      if (unlockHoldTimerRef.current !== null) window.clearTimeout(unlockHoldTimerRef.current);
+      if (unlockHintTimerRef.current !== null) window.clearTimeout(unlockHintTimerRef.current);
     },
     [],
   );
@@ -1315,7 +1471,7 @@ function App() {
             <button
               type="button"
               onClick={() => handleRedrawSingle(player.id)}
-              disabled={isRolling}
+              disabled={isRolling || isResultLocked}
               title={t("redrawWeapon", {
                 name: player.name || `${t("player")} ${index + 1}`,
               })}
@@ -1360,7 +1516,7 @@ function App() {
             <button
               type="button"
               onClick={() => handleRedrawSingle(player.id)}
-              disabled={isRolling}
+              disabled={isRolling || isResultLocked}
               title={t("redrawWeapon", {
                 name: player.name || `${t("player")} ${index + 1}`,
               })}
@@ -2213,20 +2369,23 @@ function App() {
                 </div>
 
                 {/* 抽選ボタン */}
-                <div className="shrink-0 border-t border-slate-800 bg-slate-900/95 p-6 backdrop-blur">
+                <div className="flex shrink-0 gap-3 border-t border-slate-800 bg-slate-900/95 p-6 backdrop-blur">
+                  {renderResultLockButton("desktop")}
                   <button
                     type="button"
                     onClick={handleDraw}
-                    disabled={isShortage || isRolling}
-                    className="w-full bg-[#FEFD4A] hover:bg-[#FEFD4A] disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] text-slate-900 font-black font-button text-lg py-4 rounded-2xl shadow-lg transition duration-150 cursor-pointer"
+                    disabled={isShortage || isRolling || isResultLocked}
+                    className={`min-w-0 flex-1 bg-[#FEFD4A] hover:bg-[#FEFD4A] disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] text-slate-900 font-black font-button rounded-2xl shadow-lg transition duration-150 cursor-pointer ${isResultLocked ? "py-3 text-base" : "py-4 text-lg"}`}
                   >
                     {isRolling
                       ? t("rolling")
-                      : availableWeaponCount === 0
-                        ? `${t("noWeapon")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
-                        : isShortage
-                          ? `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
-                          : `${t("draw", { count: players.length })}`}
+                      : isResultLocked
+                        ? t("resultLocked")
+                        : availableWeaponCount === 0
+                          ? `${t("noWeapon")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
+                          : isShortage
+                            ? `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
+                            : `${t("draw", { count: players.length })}`}
                   </button>
                 </div>
               </div>
@@ -2295,26 +2454,31 @@ function App() {
         {/* スマホ専用 固定フッターバー */}
         <div className="fixed bottom-0 left-0 right-0 p-4 bg-slate-900/95 backdrop-blur border-t border-slate-800 z-20">
           {results.length === 0 ? (
-            // 抽選前：大きな抽選ボタン1個
-            <button
-              type="button"
-              onClick={handleDraw}
-              disabled={isShortage || isRolling}
-              className="w-full bg-[#FEFD4A] hover:bg-[#FEFD4A] disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] text-slate-900 font-black font-button text-lg py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer"
-            >
-              {isRolling
-                ? t("rolling")
-                : availableWeaponCount === 0
-                  ? `${t("noWeapon")} (${availableWeaponCount}${language === "ja" ? "ブキ" : " weapons"})`
-                  : isShortage
-                    ? `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
-                    : `${t("draw", { count: players.length })}`}
-            </button>
+            // 抽選前：鍵と抽選ボタンを横並びで表示
+            <div className="flex gap-3">
+              {renderResultLockButton("mobile")}
+              <button
+                type="button"
+                onClick={handleDraw}
+                disabled={isShortage || isRolling || isResultLocked}
+                className="min-w-0 flex-1 bg-[#FEFD4A] hover:bg-[#FEFD4A] disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] text-slate-900 font-black font-button text-lg py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer"
+              >
+                {isRolling
+                  ? t("rolling")
+                  : isResultLocked
+                    ? t("resultLocked")
+                    : availableWeaponCount === 0
+                      ? `${t("noWeapon")} (${availableWeaponCount}${language === "ja" ? "ブキ" : " weapons"})`
+                      : isShortage
+                        ? `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
+                        : `${t("draw", { count: players.length })}`}
+              </button>
+            </div>
           ) : (
             // 抽選後：[設定] と [抽選する！] の2分割ボタン
             <div className="relative flex gap-3">
               {/* 抽選ボタンdisabled時の「設定を確認してね」吹き出し */}
-              {isShortage && (
+              {isShortage && !isResultLocked && (
                 <div className="absolute -top-12 left-4 z-30 animate-bounce pointer-events-none">
                   <div className="relative bg-[#FEFD4A] text-slate-900 text-xs font-bold font-button px-3 py-1.5 rounded-xl shadow-lg flex items-center gap-1">
                     <span>{t("checkSettings")}</span>
@@ -2335,12 +2499,15 @@ function App() {
               <button
                 type="button"
                 onClick={handleDraw}
-                disabled={isShortage || isRolling}
-                className="flex-[1.5] bg-[#FEFD4A] hover:bg-[#FEFD4A] disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] text-slate-900 font-black font-button text-base py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer flex items-center justify-center gap-2"
+                disabled={isShortage || isRolling || isResultLocked}
+                className={`min-w-0 ${isResultLocked ? "flex-[1.2] px-1 py-3 text-xs leading-tight" : "flex-[1.5] py-3.5 text-base"} bg-[#FEFD4A] hover:bg-[#FEFD4A] disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] text-slate-900 font-black font-button rounded-2xl shadow-lg transition duration-150 cursor-pointer flex items-center justify-center gap-2`}
               >
-                <lucideReact.RotateCcw className="w-5 h-5" />
-                {isRolling ? t("rolling") : t("drawShort")}
+                {!isResultLocked && <lucideReact.RotateCcw className="h-5 w-5 shrink-0" />}
+                <span className="min-w-0 text-center">
+                  {isRolling ? t("rolling") : isResultLocked ? t("resultLocked") : t("drawShort")}
+                </span>
               </button>
+              {renderResultLockButton("mobile")}
             </div>
           )}
         </div>
@@ -2390,14 +2557,16 @@ function App() {
                     setIsSheetOpen(false);
                     handleDraw();
                   }}
-                  disabled={isShortage || isRolling}
+                  disabled={isShortage || isRolling || isResultLocked}
                   className="w-full bg-[#FEFD4A] hover:bg-[#FEFD4A] disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] text-slate-900 font-black font-button text-base py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer"
                 >
                   {isRolling
                     ? t("rolling")
-                    : isShortage
-                      ? `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ" : " weapons"})`
-                      : t("applyAndDraw")}
+                    : isResultLocked
+                      ? t("resultLocked")
+                      : isShortage
+                        ? `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ" : " weapons"})`
+                        : t("applyAndDraw")}
                 </button>
               </div>
             </div>
