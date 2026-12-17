@@ -73,6 +73,9 @@ function App() {
   const [shareImportPasteError, setShareImportPasteError] = useState(false);
   const [shareImportShake, setShareImportShake] = useState(0);
   const [shareImportDone, setShareImportDone] = useState(false);
+  const [toastMessage, setToastMessage] = useState<
+    "shareLinkCopiedToast" | "shareLinkLoadedToast" | null
+  >(null);
   const [excludedWeapons, setExcludedWeapons] = useState<string[]>([]);
   const [templates, setTemplates] = useState<PlayerTemplate[]>([]);
   const [templateName, setTemplateName] = useState("");
@@ -105,6 +108,7 @@ function App() {
   const resultAudioRef = useRef<HTMLAudioElement | null>(null);
   const detailSettingsLoadedRef = useRef(false);
   const shareUrlCacheRef = useRef(new Map<string, Promise<string>>());
+  const toastTimerRef = useRef<number | null>(null);
 
   // Electron環境検出
   const isElectron =
@@ -730,13 +734,24 @@ function App() {
     }
     await navigator.clipboard.writeText(url);
     setIsShareCopied(true);
+    showToast("shareLinkCopiedToast");
     window.setTimeout(() => setIsShareCopied(false), 2000);
   };
 
   const handleCopyShareLink = async () => {
     await navigator.clipboard.writeText(await createShareUrl());
     setIsShareCopied(true);
+    showToast("shareLinkCopiedToast");
     window.setTimeout(() => setIsShareCopied(false), 2000);
+  };
+
+  const showToast = (message: "shareLinkCopiedToast" | "shareLinkLoadedToast") => {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    setToastMessage(message);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 2800);
   };
 
   // クリップボードへコピー
@@ -1031,6 +1046,7 @@ function App() {
     setExcludedWeapons(shared.excludedWeapons ?? []);
     setShareImportPreview(null);
     setShareImportDone(true);
+    showToast("shareLinkLoadedToast");
   };
 
   const pasteShareLink = async () => {
@@ -1049,6 +1065,13 @@ function App() {
     const timer = window.setTimeout(() => setShareImportDone(false), 2500);
     return () => window.clearTimeout(timer);
   }, [shareImportDone]);
+
+  useEffect(
+    () => () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    },
+    [],
+  );
 
   // 設定コンポーネント（PC左ペイン・スマホ設定画面・ボトムシートで共通使用）
   const renderSettings = () => (
@@ -2571,7 +2594,7 @@ function App() {
                             ? language === "en"
                               ? (result.weapon.nameEn ?? result.weapon.name)
                               : result.weapon.name
-                            : t("noWeapon")}
+                            : t("noSharedWeapon")}
                         </span>
                       </li>
                     );
@@ -2595,7 +2618,7 @@ function App() {
                 onClick={() => setShareImportPreview(null)}
                 className="cursor-pointer rounded-lg px-4 py-2 text-sm font-bold text-slate-300 transition hover:bg-slate-800"
               >
-                {t("close")}
+                {t("cancel")}
               </button>
               <button
                 type="button"
@@ -2654,6 +2677,16 @@ function App() {
             </div>
             {detailsContent}
           </div>
+        </div>
+      )}
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed bottom-5 right-5 z-100 flex max-w-[calc(100vw-2.5rem)] items-center gap-2 rounded-xl border border-emerald-400/40 bg-slate-900 px-4 py-3 text-sm font-bold text-white shadow-2xl animate-in slide-in-from-bottom-2 fade-in duration-200"
+        >
+          <lucideReact.CircleCheck className="h-5 w-5 shrink-0 text-emerald-400" />
+          <span>{t(toastMessage)}</span>
         </div>
       )}
     </div>

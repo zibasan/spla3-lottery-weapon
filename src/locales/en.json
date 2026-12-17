@@ -5,6 +5,7 @@
   "bugReport": "Report a bug (Issue)",
   "openRepo": "Open GitHub Repository",
   "openRepoMenu": "Open GitHub Menu",
+  "cancel": "Cancel",
   "player": "Player",
   "player1": "Player 1",
   "player2": "Player 2",
@@ -95,6 +96,9 @@
   "sharePreviewCategories": "Weapon categories: {{count}}",
   "sharePreviewExcluded": "Excluded weapons: {{count}}",
   "applyShareImport": "Apply these settings",
+  "noSharedWeapon": "Failed to load weapon lottery results",
+  "shareLinkCopiedToast": "Share link copied!",
+  "shareLinkLoadedToast": "Shared settings loaded!",
   "savePlayers": "Save the player list to the browser",
   "playerLists": "Player list",
   "languageSettings": "Language",
@@ -136,4 +140,3 @@
   "intervalDisabled": "Disabled (manual only)",
   "updateError": "Update error"
 }
-
