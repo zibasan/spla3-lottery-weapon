@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.19.0](https://github.com/zibasan/spla3-lottery-weapon/compare/v0.18.0...v0.19.0) (2026-12-17)
+
+
+### Features
+
+* アクセントカラー変更機能、リリースノートの閲覧機能、詳細設定のインポート/エクスポートを実装 ([#33](https://github.com/zibasan/spla3-lottery-weapon/issues/33)) ([4d85d8a](https://github.com/zibasan/spla3-lottery-weapon/commit/4d85d8a32c1471511c4c99a3738354350363cd7a))
+* 共有リンクで適用される情報のプレビューを表示するようにした ([#31](https://github.com/zibasan/spla3-lottery-weapon/issues/31)) ([93d8034](https://github.com/zibasan/spla3-lottery-weapon/commit/93d8034ca9614b8f207a65d4b3a635eaa613e09c))
+* 共有リンクを直接読み込ませてリンクの内容を開けるようにした ([#29](https://github.com/zibasan/spla3-lottery-weapon/issues/29)) ([e1c50f2](https://github.com/zibasan/spla3-lottery-weapon/commit/e1c50f233e5f619309a4dc8d37ef1ab217b6aeef))
+* 抽選結果のロック、抽選演出のスキップ、抽選設定テンプレートの保存を実装 ([#32](https://github.com/zibasan/spla3-lottery-weapon/issues/32)) ([37d59a6](https://github.com/zibasan/spla3-lottery-weapon/commit/37d59a68644619368018538ea4fae02b821b3328))
+
 ## [0.18.0](https://github.com/zibasan/spla3-lottery-weapon/compare/v0.17.0...v0.18.0) (2026-12-16)
 
 
