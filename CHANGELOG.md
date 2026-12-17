@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0](https://github.com/zibasan/spla3-lottery-weapon/compare/v0.19.0...v1.0.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* 抽選対象のブキ数のバッジのデザインを修正 ([accc603](https://github.com/zibasan/spla3-lottery-weapon/commit/accc60363aad555177b69c7189971f829857acbe))
+
+
+### Documentation
+
+* v1.0.0に向けたREADMEの編集 ([20a3655](https://github.com/zibasan/spla3-lottery-weapon/commit/20a36552b15bcca1dff554336d9eba732de23781))
+
 ## [0.19.0](https://github.com/zibasan/spla3-lottery-weapon/compare/v0.18.0...v0.19.0) (2026-12-17)
 
 
