@@ -68,6 +68,7 @@ function App() {
   const [isOtherMenuOpen, setIsOtherMenuOpen] = useState(false);
   const [shareImportText, setShareImportText] = useState("");
   const [isShareImportOpen, setIsShareImportOpen] = useState(false);
+  const [shareImportPreview, setShareImportPreview] = useState<SharePayload | null>(null);
   const [shareImportError, setShareImportError] = useState(false);
   const [shareImportPasteError, setShareImportPasteError] = useState(false);
   const [shareImportShake, setShareImportShake] = useState(0);
@@ -999,18 +1000,7 @@ function App() {
         shared = JSON.parse(decodeURIComponent(legacy)) as SharePayload;
       }
       if (!shared || !Array.isArray(shared.results)) throw new Error("Invalid share link");
-      const restoredPlayers =
-        Array.isArray(shared.players) && shared.players.length > 0
-          ? shared.players
-          : shared.results.map((result) => result.player);
-      setSelectedCategories(shared.categories ?? [...WEAPON_CATEGORIES]);
-      setSelectedSubspecies(shared.subspecies ?? [...SUBSPECIES_TYPES]);
-      setAllowDuplicates(shared.allowDuplicates ?? false);
-      setLotteryRule(shared.rule ?? "random");
-      if (restoredPlayers.length > 0) setPlayers(restoredPlayers);
-      setResults(shared.results);
-      setExcludedWeapons(shared.excludedWeapons ?? []);
-      setShareImportDone(true);
+      setShareImportPreview(shared);
       closeShareImport();
     } catch {
       setShareImportError(true);
@@ -1023,6 +1013,24 @@ function App() {
     setShareImportError(false);
     setShareImportPasteError(false);
     setIsShareImportOpen(false);
+  };
+
+  const applyShareImportPreview = () => {
+    if (!shareImportPreview) return;
+    const shared = shareImportPreview;
+    const restoredPlayers =
+      Array.isArray(shared.players) && shared.players.length > 0
+        ? shared.players
+        : shared.results.map((result) => result.player);
+    setSelectedCategories(shared.categories ?? [...WEAPON_CATEGORIES]);
+    setSelectedSubspecies(shared.subspecies ?? [...SUBSPECIES_TYPES]);
+    setAllowDuplicates(shared.allowDuplicates ?? false);
+    setLotteryRule(shared.rule ?? "random");
+    if (restoredPlayers.length > 0) setPlayers(restoredPlayers);
+    setResults(shared.results);
+    setExcludedWeapons(shared.excludedWeapons ?? []);
+    setShareImportPreview(null);
+    setShareImportDone(true);
   };
 
   const pasteShareLink = async () => {
@@ -2408,7 +2416,7 @@ function App() {
           <button
             type="button"
             aria-label={t("closeMenu")}
-            className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+            className="absolute inset-0 cursor-pointer bg-black/70 backdrop-blur-sm"
             onClick={closeShareImport}
           />
           <form
@@ -2429,7 +2437,7 @@ function App() {
                 type="button"
                 onClick={closeShareImport}
                 aria-label={t("closeMenu")}
-                className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+                className="cursor-pointer rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-white"
               >
                 <lucideReact.X className="h-5 w-5" />
               </button>
@@ -2493,6 +2501,111 @@ function App() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {shareImportPreview && (
+        <div className="fixed inset-0 z-90 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label={t("closeMenu")}
+            className="absolute inset-0 cursor-pointer bg-black/70 backdrop-blur-sm"
+            onClick={() => setShareImportPreview(null)}
+          />
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="share-preview-title"
+            className="relative z-10 flex max-h-[85vh] w-full max-w-xl flex-col rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl"
+          >
+            <header className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+              <h2 id="share-preview-title" className="text-lg font-bold text-white">
+                {t("shareImportPreviewTitle")}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShareImportPreview(null)}
+                aria-label={t("closeMenu")}
+                className="cursor-pointer rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+              >
+                <lucideReact.X className="h-5 w-5" />
+              </button>
+            </header>
+            <div className="custom-scrollbar space-y-4 overflow-y-auto p-5">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-slate-700 bg-slate-800/70 p-3">
+                  <p className="text-xs font-bold text-slate-400">{t("drawRule")}</p>
+                  <p className="mt-1 font-bold text-[#FEFD4A]">{t(shareImportPreview.rule)}</p>
+                </div>
+                <div className="rounded-xl border border-slate-700 bg-slate-800/70 p-3">
+                  <p className="text-xs font-bold text-slate-400">{t("allowDuplicates")}</p>
+                  <p className="mt-1 font-bold text-white">
+                    {t(shareImportPreview.allowDuplicates ? "duplicateOn" : "duplicateOff")}
+                  </p>
+                </div>
+              </div>
+              <section>
+                <h3 className="mb-2 text-sm font-bold text-slate-200">
+                  {t("sharePreviewMembers", {
+                    count: shareImportPreview.players.length || shareImportPreview.results.length,
+                  })}
+                </h3>
+                <ul className="max-h-56 space-y-2 overflow-y-auto">
+                  {(shareImportPreview.players.length > 0
+                    ? shareImportPreview.players
+                    : shareImportPreview.results.map((result) => result.player)
+                  ).map((player, index) => {
+                    const result =
+                      shareImportPreview.results.find((item) => item.player.id === player.id) ??
+                      shareImportPreview.results[index];
+                    return (
+                      <li
+                        key={`${player.id}-${index}`}
+                        className="flex items-center justify-between gap-3 rounded-lg bg-slate-800 px-3 py-2 text-sm"
+                      >
+                        <span className="truncate font-bold text-white">
+                          {player.name || t("none")}
+                        </span>
+                        <span className="truncate text-right text-slate-400">
+                          {result?.weapon
+                            ? language === "en"
+                              ? (result.weapon.nameEn ?? result.weapon.name)
+                              : result.weapon.name
+                            : t("noWeapon")}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className="rounded-full bg-violet-500/15 px-3 py-1.5 font-bold text-violet-200">
+                  {t("sharePreviewCategories", { count: shareImportPreview.categories.length })}
+                </span>
+                <span className="rounded-full bg-slate-700 px-3 py-1.5 font-bold text-slate-300">
+                  {t("sharePreviewExcluded", {
+                    count: shareImportPreview.excludedWeapons?.length ?? 0,
+                  })}
+                </span>
+              </div>
+            </div>
+            <footer className="flex justify-end gap-2 border-t border-slate-800 p-4">
+              <button
+                type="button"
+                onClick={() => setShareImportPreview(null)}
+                className="cursor-pointer rounded-lg px-4 py-2 text-sm font-bold text-slate-300 transition hover:bg-slate-800"
+              >
+                {t("close")}
+              </button>
+              <button
+                type="button"
+                onClick={applyShareImportPreview}
+                className="cursor-pointer rounded-lg bg-[#FEFD4A] px-4 py-2 text-sm font-bold text-slate-900 transition hover:bg-yellow-300"
+              >
+                {t("applyShareImport")}
+              </button>
+            </footer>
+          </section>
         </div>
       )}
 
