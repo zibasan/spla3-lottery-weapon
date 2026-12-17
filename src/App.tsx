@@ -38,6 +38,15 @@ function App() {
     players: Player[];
   }
 
+  interface LotterySettingsTemplate {
+    id: string;
+    name: string;
+    categories: WeaponCategory[];
+    subspecies: SubspeciesType[];
+    allowDuplicates: boolean;
+    rule: "random" | "categoryRandom" | "variety";
+  }
+
   interface LotteryHistory {
     id: string;
     createdAt: string;
@@ -85,7 +94,9 @@ function App() {
   >(null);
   const [excludedWeapons, setExcludedWeapons] = useState<string[]>([]);
   const [templates, setTemplates] = useState<PlayerTemplate[]>([]);
+  const [lotteryTemplates, setLotteryTemplates] = useState<LotterySettingsTemplate[]>([]);
   const [templateName, setTemplateName] = useState("");
+  const [templateKind, setTemplateKind] = useState<"players" | "lottery">("players");
   const [animationEnabled, setAnimationEnabled] = useState(false);
   const [animationDuration, setAnimationDuration] = useState(1200);
   const [soundEnabled, setSoundEnabled] = useState(false);
@@ -240,6 +251,7 @@ function App() {
         const settings = JSON.parse(savedSettings) as Partial<{
           excludedWeapons: string[];
           templates: PlayerTemplate[];
+          lotteryTemplates?: LotterySettingsTemplate[];
           animationEnabled: boolean;
           animationDuration: number;
           soundEnabled: boolean;
@@ -251,6 +263,7 @@ function App() {
         }>;
         setExcludedWeapons(settings.excludedWeapons ?? []);
         setTemplates(settings.templates ?? []);
+        setLotteryTemplates(settings.lotteryTemplates ?? []);
         setAnimationEnabled(settings.animationEnabled ?? false);
         setAnimationDuration(settings.animationDuration ?? 1200);
         setSoundEnabled(settings.soundEnabled ?? false);
@@ -348,6 +361,7 @@ function App() {
         JSON.stringify({
           excludedWeapons,
           templates,
+          lotteryTemplates,
           animationEnabled,
           animationDuration,
           soundEnabled,
@@ -363,6 +377,7 @@ function App() {
   }, [
     excludedWeapons,
     templates,
+    lotteryTemplates,
     animationEnabled,
     animationDuration,
     soundEnabled,
@@ -1591,7 +1606,7 @@ function App() {
         {[
           ["excluded", t("excludedWeapons")],
           ["players", t("playerLists")],
-          ["templates", t("playerTemplates")],
+          ["templates", t("templates")],
           ["animation", t("lotterySettings")],
           ...(isElectron && !isPortable ? [["updates", t("appUpdates")]] : []),
         ].map(([value, label]) => (
@@ -1665,7 +1680,26 @@ function App() {
           </div>
         </section>
         <section className={detailSection === "templates" ? "" : "hidden"}>
-          <h3 className="mb-2 font-bold text-white">{t("playerTemplates")}</h3>
+          <h3 className="mb-1 font-bold text-white">{t("templates")}</h3>
+          <p className="mb-4 text-sm text-slate-400">{t("templatesDescription")}</p>
+          <div className="mb-3 flex gap-2 rounded-xl bg-slate-800 p-1">
+            {([
+              ["players", t("playerTemplates")],
+              ["lottery", t("lotteryTemplates")],
+            ] as const).map(([kind, label]) => (
+              <button
+                key={kind}
+                type="button"
+                onClick={() => {
+                  setTemplateKind(kind);
+                  setTemplateName("");
+                }}
+                className={`flex-1 rounded-lg px-3 py-2 text-sm font-bold transition cursor-pointer ${templateKind === kind ? "bg-[#6A46FE] text-white" : "text-slate-400 hover:bg-slate-700 hover:text-white"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <div className="flex gap-2">
             <input
               value={templateName}
@@ -1676,17 +1710,21 @@ function App() {
             <button
               type="button"
               onClick={() => {
-                const name = templateName.trim() || `${t("template")} ${templates.length + 1}`;
-                setTemplates((prev) =>
-                  [
-                    ...prev,
-                    {
-                      id: crypto.randomUUID(),
-                      name,
-                      players: players.map((player) => ({ ...player })),
-                    },
-                  ].slice(-10),
-                );
+                if (templateKind === "players") {
+                  const name = templateName.trim() || `${t("template")} ${templates.length + 1}`;
+                  setTemplates((prev) =>
+                    [...prev, { id: crypto.randomUUID(), name, players: players.map((player) => ({ ...player })) }].slice(-10),
+                  );
+                } else {
+                  const name = templateName.trim() || `${t("template")} ${lotteryTemplates.length + 1}`;
+                  setLotteryTemplates((prev) =>
+                    [...prev, {
+                      id: crypto.randomUUID(), name,
+                      categories: [...selectedCategories], subspecies: [...selectedSubspecies],
+                      allowDuplicates, rule: lotteryRule,
+                    }].slice(-10),
+                  );
+                }
                 setTemplateName("");
               }}
               className="rounded-lg bg-[#6A46FE] px-3 py-2 text-xs font-bold text-white transition cursor-pointer hover:bg-[#fefd4a] hover:text-slate-800"
@@ -1695,10 +1733,25 @@ function App() {
             </button>
           </div>
           <div className="mt-2 space-y-2">
-            {templates.length === 0 ? (
+            {(templateKind === "players" ? templates.length : lotteryTemplates.length) === 0 ? (
               <p className="text-sm text-slate-400">{t("noTemplates")}</p>
-            ) : (
+            ) : templateKind === "players" ? (
               templates.map((template) => {
+                const expanded = expandedTemplateIds.includes(template.id);
+                return (
+                  <div key={template.id} className="rounded-xl border border-slate-700 bg-slate-800/70 p-2">
+                    <div className="flex items-center gap-1">
+                      <button type="button" onClick={() => { setPlayers(template.players.map((player) => ({ ...player }))); setIsDetailsOpen(false); }} className="min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-left text-sm font-bold text-slate-200 cursor-pointer transition hover:bg-slate-700 hover:text-[#FEFD4A]">{template.name}</button>
+                      <button type="button" title={t("showTemplatePlayers")} onClick={() => setExpandedTemplateIds((prev) => expanded ? prev.filter((id) => id !== template.id) : [...prev, template.id])} className="rounded-lg p-2 transition text-slate-300 hover:bg-slate-700 hover:text-white cursor-pointer"><lucideReact.ChevronDown className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`} /></button>
+                      <button type="button" title={t("renameTemplate")} onClick={() => { const nextName = window.prompt(t("templateNamePlaceholder"), template.name)?.trim(); if (nextName) setTemplates((prev) => prev.map((item) => item.id === template.id ? { ...item, name: nextName } : item)); }} className="rounded-lg p-2 transition text-slate-300 hover:bg-slate-700 hover:text-white cursor-pointer"><lucideReact.Pencil className="h-4 w-4" /></button>
+                      <button type="button" title={t("deleteTemplate")} onClick={() => setTemplates((prev) => prev.filter((item) => item.id !== template.id))} className="rounded-lg p-2 transition text-slate-300 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"><lucideReact.Trash2 className="h-4 w-4" /></button>
+                    </div>
+                    {expanded && <div className="mt-2 grid grid-cols-2 gap-2">{template.players.map((player) => <div key={player.id} className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-3 text-sm font-bold text-white shadow-inner">{player.name}</div>)}</div>}
+                  </div>
+                );
+              })
+            ) : (
+              lotteryTemplates.map((template) => {
                 const expanded = expandedTemplateIds.includes(template.id);
                 return (
                   <div
@@ -1709,7 +1762,10 @@ function App() {
                       <button
                         type="button"
                         onClick={() => {
-                          setPlayers(template.players.map((player) => ({ ...player })));
+                          setSelectedCategories([...template.categories]);
+                          setSelectedSubspecies([...template.subspecies]);
+                          setAllowDuplicates(template.allowDuplicates);
+                          setLotteryRule(template.rule);
                           setIsDetailsOpen(false);
                         }}
                         className="min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-left text-sm font-bold text-slate-200 cursor-pointer transition hover:bg-slate-700 hover:text-[#FEFD4A]"
@@ -1718,7 +1774,7 @@ function App() {
                       </button>
                       <button
                         type="button"
-                        title={t("showTemplatePlayers")}
+                        title={t("showTemplateSettings")}
                         onClick={() =>
                           setExpandedTemplateIds((prev) =>
                             expanded
@@ -1740,7 +1796,7 @@ function App() {
                             .prompt(t("templateNamePlaceholder"), template.name)
                             ?.trim();
                           if (nextName)
-                            setTemplates((prev) =>
+                            setLotteryTemplates((prev) =>
                               prev.map((item) =>
                                 item.id === template.id ? { ...item, name: nextName } : item,
                               ),
@@ -1754,7 +1810,7 @@ function App() {
                         type="button"
                         title={t("deleteTemplate")}
                         onClick={() =>
-                          setTemplates((prev) => prev.filter((item) => item.id !== template.id))
+                          setLotteryTemplates((prev) => prev.filter((item) => item.id !== template.id))
                         }
                         className="rounded-lg p-2 transition text-slate-300 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
                       >
@@ -1762,15 +1818,11 @@ function App() {
                       </button>
                     </div>
                     {expanded && (
-                      <div className="mt-2 grid grid-cols-2 gap-2">
-                        {template.players.map((player) => (
-                          <div
-                            key={player.id}
-                            className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-3 text-sm font-bold text-white shadow-inner"
-                          >
-                            {player.name}
-                          </div>
-                        ))}
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">{t("drawRule")}: {t(template.rule)}</div>
+                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">{t("allowDuplicates")}: {t(template.allowDuplicates ? "duplicateOn" : "duplicateOff")}</div>
+                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">{t("categoryFilter")}: {template.categories.map((category) => t(`weaponCategories.${category}`)).join(", ")}</div>
+                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">{t("subspeciesFilter")}: {template.subspecies.map((subspecies) => t(`subspeciesCategories.${subspecies}`)).join(", ")}</div>
                       </div>
                     )}
                   </div>
@@ -2874,7 +2926,7 @@ function App() {
                 >
                   <option value="excluded">{t("excludedWeapons")}</option>
                   <option value="players">{t("playerLists")}</option>
-                  <option value="templates">{t("playerTemplates")}</option>
+                  <option value="templates">{t("templates")}</option>
                   <option value="animation">{t("lotterySettings")}</option>
                   {isElectron && <option value="updates">{t("appUpdates")}</option>}
                 </select>
