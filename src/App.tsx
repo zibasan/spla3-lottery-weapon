@@ -1,5 +1,12 @@
 import * as lucideReact from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { SiGithub } from "react-icons/si";
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
@@ -29,6 +36,15 @@ function App() {
     id: string;
     name: string;
     players: Player[];
+  }
+
+  interface LotterySettingsTemplate {
+    id: string;
+    name: string;
+    categories: WeaponCategory[];
+    subspecies: SubspeciesType[];
+    allowDuplicates: boolean;
+    rule: "random" | "categoryRandom" | "variety";
   }
 
   interface LotteryHistory {
@@ -78,13 +94,20 @@ function App() {
   >(null);
   const [excludedWeapons, setExcludedWeapons] = useState<string[]>([]);
   const [templates, setTemplates] = useState<PlayerTemplate[]>([]);
+  const [lotteryTemplates, setLotteryTemplates] = useState<LotterySettingsTemplate[]>([]);
   const [templateName, setTemplateName] = useState("");
+  const [templateKind, setTemplateKind] = useState<"players" | "lottery">("players");
   const [animationEnabled, setAnimationEnabled] = useState(false);
   const [animationDuration, setAnimationDuration] = useState(1200);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [soundVolume, setSoundVolume] = useState(0.7);
+  const [showWeaponFurigana, setShowWeaponFurigana] = useState(true);
   const [persistPlayers, setPersistPlayers] = useState(false);
   const [isRolling, setIsRolling] = useState(false);
+  const [isResultLocked, setIsResultLocked] = useState(false);
+  const [isUnlockHolding, setIsUnlockHolding] = useState(false);
+  const [showUnlockHint, setShowUnlockHint] = useState(false);
+  const [lockButtonShake, setLockButtonShake] = useState(0);
   const [expandedTemplateIds, setExpandedTemplateIds] = useState<string[]>([]);
   const [_editingTemplateId, _setEditingTemplateId] = useState<string | null>(null);
   const [detailSection, setDetailSection] = useState<
@@ -104,11 +127,15 @@ function App() {
   const languageMenuRef = useRef<HTMLDivElement>(null);
   const otherMenuRef = useRef<HTMLDivElement>(null);
   const rollingTimerRef = useRef<number | null>(null);
+  const rollingFinalTimerRef = useRef<number | null>(null);
   const rollAudioRef = useRef<HTMLAudioElement | null>(null);
   const resultAudioRef = useRef<HTMLAudioElement | null>(null);
   const detailSettingsLoadedRef = useRef(false);
   const shareUrlCacheRef = useRef(new Map<string, Promise<string>>());
   const toastTimerRef = useRef<number | null>(null);
+  const unlockHoldTimerRef = useRef<number | null>(null);
+  const unlockHintTimerRef = useRef<number | null>(null);
+  const unlockHoldCompletedRef = useRef(false);
 
   // Electron環境検出
   const isElectron =
@@ -224,20 +251,24 @@ function App() {
         const settings = JSON.parse(savedSettings) as Partial<{
           excludedWeapons: string[];
           templates: PlayerTemplate[];
+          lotteryTemplates?: LotterySettingsTemplate[];
           animationEnabled: boolean;
           animationDuration: number;
           soundEnabled: boolean;
           soundVolume: number;
+          showWeaponFurigana: boolean;
           detailSection: "excluded" | "players" | "templates" | "animation";
           persistPlayers: boolean;
           savedPlayers: Player[];
         }>;
         setExcludedWeapons(settings.excludedWeapons ?? []);
         setTemplates(settings.templates ?? []);
+        setLotteryTemplates(settings.lotteryTemplates ?? []);
         setAnimationEnabled(settings.animationEnabled ?? false);
         setAnimationDuration(settings.animationDuration ?? 1200);
         setSoundEnabled(settings.soundEnabled ?? false);
         setSoundVolume(settings.soundVolume ?? 0.7);
+        setShowWeaponFurigana(settings.showWeaponFurigana ?? true);
         setDetailSection(settings.detailSection ?? "excluded");
         setPersistPlayers(settings.persistPlayers ?? false);
         if (
@@ -330,10 +361,12 @@ function App() {
         JSON.stringify({
           excludedWeapons,
           templates,
+          lotteryTemplates,
           animationEnabled,
           animationDuration,
           soundEnabled,
           soundVolume,
+          showWeaponFurigana,
           detailSection,
           persistPlayers,
           savedPlayers: persistPlayers ? players : undefined,
@@ -344,10 +377,12 @@ function App() {
   }, [
     excludedWeapons,
     templates,
+    lotteryTemplates,
     animationEnabled,
     animationDuration,
     soundEnabled,
     soundVolume,
+    showWeaponFurigana,
     detailSection,
     persistPlayers,
     players,
@@ -428,7 +463,8 @@ function App() {
 
   useEffect(
     () => () => {
-      if (rollingTimerRef.current) window.clearInterval(rollingTimerRef.current);
+      if (rollingTimerRef.current !== null) window.clearInterval(rollingTimerRef.current);
+      if (rollingFinalTimerRef.current !== null) window.clearTimeout(rollingFinalTimerRef.current);
     },
     [],
   );
@@ -560,7 +596,7 @@ function App() {
   }, []);
 
   const handleDraw = useCallback(() => {
-    if (isRolling) return;
+    if (isResultLocked) return;
     const makeResults = (): PlayerResult[] => {
       const drawnWeapons = drawWeapons({
         categories: selectedCategories,
@@ -575,6 +611,23 @@ function App() {
         weapon: drawnWeapons[index] ?? null,
       }));
     };
+    const finishRoll = (finalResults: PlayerResult[]) => {
+      if (rollingTimerRef.current !== null) window.clearInterval(rollingTimerRef.current);
+      if (rollingFinalTimerRef.current !== null) {
+        window.clearTimeout(rollingFinalTimerRef.current);
+      }
+      rollingTimerRef.current = null;
+      rollingFinalTimerRef.current = null;
+      setResults(finalResults);
+      saveHistory(finalResults);
+      stopLotteryRollSound();
+      playLotterySound(true);
+      setIsRolling(false);
+    };
+    if (isRolling) {
+      finishRoll(makeResults());
+      return;
+    }
     if (!animationEnabled || animationDuration <= 0) {
       const newResults = makeResults();
       setResults(newResults);
@@ -587,15 +640,9 @@ function App() {
     rollingTimerRef.current = window.setInterval(() => {
       setResults(makeResults());
     }, 80);
-    window.setTimeout(() => {
-      if (rollingTimerRef.current) window.clearInterval(rollingTimerRef.current);
-      rollingTimerRef.current = null;
-      const newResults = makeResults();
-      setResults(newResults);
-      saveHistory(newResults);
-      stopLotteryRollSound();
-      playLotterySound(true);
-      setIsRolling(false);
+    rollingFinalTimerRef.current = window.setTimeout(() => {
+      rollingFinalTimerRef.current = null;
+      finishRoll(makeResults());
     }, animationDuration);
   }, [
     allowDuplicates,
@@ -603,6 +650,7 @@ function App() {
     animationEnabled,
     excludedWeapons,
     isRolling,
+    isResultLocked,
     lotteryRule,
     players,
     saveHistory,
@@ -614,6 +662,7 @@ function App() {
 
   const restoreHistory = (item: LotteryHistory) => {
     setResults(item.results);
+    setIsResultLocked(false);
     const restoredPlayers = item.results.map((r) => r.player);
     if (restoredPlayers.length > 0) {
       setPlayers(restoredPlayers);
@@ -633,7 +682,12 @@ function App() {
   // Enterキーでも抽選できるようにする
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Enter" || isShortage || event.target instanceof HTMLButtonElement) {
+      if (
+        event.key !== "Enter" ||
+        isShortage ||
+        isResultLocked ||
+        event.target instanceof HTMLButtonElement
+      ) {
         return;
       }
       event.preventDefault();
@@ -642,10 +696,11 @@ function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isShortage, handleDraw]);
+  }, [isShortage, isResultLocked, handleDraw]);
 
   // プレイヤーごとの個別再抽選
   const handleRedrawSingle = (playerId: string) => {
+    if (isResultLocked) return;
     let pool = ALL_WEAPONS.filter((w) => {
       if (!selectedCategories.includes(w.category)) {
         return false;
@@ -853,66 +908,68 @@ function App() {
 
   // シェアボタングループ
   const renderShareButtons = () => (
-    <div className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/70 p-1.5 max-lg:grid max-lg:grid-cols-[1fr_auto] max-lg:items-stretch max-lg:gap-x-0 max-lg:gap-y-1">
-      <button
-        type="button"
-        onClick={handleCopy}
-        title={t("copyResultDesc")}
-        className="order-1 flex min-w-28 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-800 px-4 py-2 text-xs font-bold text-slate-300 shadow-sm transition hover:bg-slate-700 active:scale-95 font-button cursor-pointer max-lg:w-fit max-lg:justify-self-end"
-      >
-        {isCopied ? (
-          <>
-            <lucideReact.Check className="w-3.5 h-3.5 text-emerald-400" />
-            <span
-              className={`text-emerald-500 ${language === "ja" ? "font-app-ja" : "font-app-en"}`}
-            >
-              {t("copied")}
-            </span>
-          </>
-        ) : (
-          <>
-            <lucideReact.Copy className="w-3.5 h-3.5 text-slate-400" />
-            <span className={language === "ja" ? "font-app-ja" : "font-app-en"}>
-              {t("copyResult")}
-            </span>
-          </>
-        )}
-      </button>
-      <button
-        type="button"
-        onClick={handleShareTwitter}
-        title={t("postDesc")}
-        className="order-3 flex w-fit items-center justify-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white active:scale-95 font-button cursor-pointer max-lg:w-full max-lg:justify-self-end"
-      >
-        <svg aria-hidden="true" className="w-3 h-3 fill-current" viewBox="0 0 24 24">
-          <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-        </svg>
-        <span>{t("post")}</span>
-      </button>
-      <button
-        type="button"
-        onClick={handleDownloadImage}
-        title={t("saveImageDesc")}
-        className="flex items-center gap-1.5 rounded-lg bg-[#6A46FE] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#6A46FE] active:scale-95 font-button cursor-pointer max-lg:order-5 max-lg:col-span-2 max-lg:justify-self-end max-lg:hidden"
-      >
-        <lucideReact.ImageDown className="h-3.5 w-3.5" />
-        <span>{isImageSaving ? "Saving…" : t("saveImage")}</span>
-      </button>
-      <div className="flex shrink-0 items-center rounded-lg bg-slate-800 p-0.5 text-[11px] font-bold font-button max-lg:contents">
-        {(["markdown", "plain"] as const).map((format) => (
+    <div className="result-actions-container rounded-xl border border-slate-700 bg-slate-900/70 p-1.5">
+      <div className="result-actions-toolbar">
+        <div className="result-copy-format">
           <button
-            key={format}
             type="button"
-            onClick={() => setShareFormat(format)}
-            className={`w-20 justify-self-end rounded-md px-2.5 py-1.5 transition cursor-pointer ${format === "markdown" ? "max-lg:order-2" : "max-lg:order-4"} ${
-              shareFormat === format
-                ? "bg-[#FEFD4A] text-slate-900 shadow-sm"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
+            onClick={handleCopy}
+            title={t("copyResultDesc")}
+            className="result-action-button result-action-copy rounded-lg bg-slate-800 px-4 text-xs font-bold text-slate-300 shadow-sm transition hover:bg-slate-700 active:scale-95 font-button cursor-pointer"
           >
-            {format === "markdown" ? t("markdown") : t("plain")}
+            {isCopied ? (
+              <>
+                <lucideReact.Check className="result-action-icon h-3.5 w-3.5 text-emerald-400" />
+                <span className={`text-emerald-500 ${language === "ja" ? "font-app-ja" : "font-app-en"}`}>
+                  {t("copied")}
+                </span>
+              </>
+            ) : (
+              <>
+                <lucideReact.Copy className="result-action-icon h-3.5 w-3.5 text-slate-400" />
+                <span className={language === "ja" ? "font-app-ja" : "font-app-en"}>
+                  {t("copyResult")}
+                </span>
+              </>
+            )}
           </button>
-        ))}
+          <div className="result-action-formats flex shrink-0 items-center rounded-lg bg-slate-800 p-0.5 text-[11px] font-bold font-button">
+            {(["markdown", "plain"] as const).map((format) => (
+              <button
+                key={format}
+                type="button"
+                onClick={() => setShareFormat(format)}
+                className={`result-action-format-choice rounded-md transition cursor-pointer ${
+                  shareFormat === format
+                    ? "bg-[#FEFD4A] text-slate-900 shadow-sm"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {format === "markdown" ? t("markdown") : t("plain")}
+              </button>
+            ))}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handleShareTwitter}
+          title={t("postDesc")}
+          className="result-action-button result-action-post rounded-lg bg-slate-800 px-3 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white active:scale-95 font-button cursor-pointer"
+        >
+          <svg aria-hidden="true" className="result-action-icon h-3 w-3 fill-current" viewBox="0 0 24 24">
+            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+          </svg>
+          <span>{t("post")}</span>
+        </button>
+        <button
+          type="button"
+          onClick={handleDownloadImage}
+          title={t("saveImageDesc")}
+          className="result-action-button result-action-save max-lg:hidden rounded-lg bg-[#6A46FE] px-3 text-xs font-bold text-white transition hover:bg-[#6A46FE] active:scale-95 font-button cursor-pointer"
+        >
+          <lucideReact.ImageDown className="result-action-icon h-3.5 w-3.5" />
+          <span>{isImageSaving ? "Saving…" : t("saveImage")}</span>
+        </button>
       </div>
     </div>
   );
@@ -971,7 +1028,7 @@ function App() {
       );
     }
 
-    if (!weapon.ruby) {
+    if (!weapon.ruby || !showWeaponFurigana) {
       return <span className={`inline-block ${muted ? "text-slate-500" : ""}`}>{weapon.name}</span>;
     }
 
@@ -1043,6 +1100,7 @@ function App() {
     setLotteryRule(shared.rule ?? "random");
     if (restoredPlayers.length > 0) setPlayers(restoredPlayers);
     setResults(shared.results);
+    setIsResultLocked(false);
     setExcludedWeapons(shared.excludedWeapons ?? []);
     setShareImportPreview(null);
     setShareImportDone(true);
@@ -1069,6 +1127,139 @@ function App() {
   useEffect(
     () => () => {
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    },
+    [],
+  );
+
+  const showUnlockHintMessage = () => {
+    setShowUnlockHint(true);
+    setLockButtonShake((count) => count + 1);
+    if (unlockHintTimerRef.current !== null) {
+      window.clearTimeout(unlockHintTimerRef.current);
+    }
+    unlockHintTimerRef.current = window.setTimeout(() => {
+      setShowUnlockHint(false);
+      unlockHintTimerRef.current = null;
+    }, 2600);
+  };
+
+  const startUnlockHold = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!isResultLocked || isRolling) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    unlockHoldCompletedRef.current = false;
+    setShowUnlockHint(false);
+    if (unlockHintTimerRef.current !== null) {
+      window.clearTimeout(unlockHintTimerRef.current);
+      unlockHintTimerRef.current = null;
+    }
+    setIsUnlockHolding(true);
+    unlockHoldTimerRef.current = window.setTimeout(() => {
+      unlockHoldTimerRef.current = null;
+      unlockHoldCompletedRef.current = true;
+      setIsResultLocked(false);
+      setIsUnlockHolding(false);
+      setShowUnlockHint(false);
+      if (unlockHintTimerRef.current !== null) {
+        window.clearTimeout(unlockHintTimerRef.current);
+        unlockHintTimerRef.current = null;
+      }
+    }, 1200);
+  };
+
+  const finishUnlockHold = () => {
+    if (unlockHoldTimerRef.current === null) {
+      if (unlockHoldCompletedRef.current) {
+        window.setTimeout(() => {
+          unlockHoldCompletedRef.current = false;
+        }, 0);
+      }
+      return;
+    }
+    if (unlockHoldTimerRef.current !== null) {
+      window.clearTimeout(unlockHoldTimerRef.current);
+      unlockHoldTimerRef.current = null;
+      setIsUnlockHolding(false);
+      showUnlockHintMessage();
+    }
+  };
+
+  const cancelUnlockHold = () => {
+    if (unlockHoldTimerRef.current !== null) {
+      window.clearTimeout(unlockHoldTimerRef.current);
+      unlockHoldTimerRef.current = null;
+    }
+    setIsUnlockHolding(false);
+    unlockHoldCompletedRef.current = false;
+  };
+
+  const handleLockButtonClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    if (unlockHoldCompletedRef.current) {
+      unlockHoldCompletedRef.current = false;
+      return;
+    }
+    if (isResultLocked) {
+      if (event.detail === 0) showUnlockHintMessage();
+      return;
+    }
+    setIsResultLocked(true);
+    setShowUnlockHint(false);
+    if (unlockHintTimerRef.current !== null) {
+      window.clearTimeout(unlockHintTimerRef.current);
+      unlockHintTimerRef.current = null;
+    }
+  };
+
+  const renderResultLockButton = (size: "mobile" | "desktop") => (
+    <div className="relative shrink-0">
+      {showUnlockHint && isResultLocked && (
+        <div
+          key={lockButtonShake}
+          role="status"
+          className={`unlock-hint-lifecycle pointer-events-none z-100 mb-2 w-max max-w-56 rounded-xl bg-[#FEFD4A] px-3 py-2 text-center text-xs font-bold text-slate-900 shadow-lg ${size === "mobile" ? "fixed bottom-20 right-4" : "absolute bottom-full left-0"}`}
+          onAnimationEnd={(event) => {
+            if (event.animationName === "unlock-hint-lifecycle") setShowUnlockHint(false);
+          }}
+        >
+          {t("holdToUnlockHint")}
+          <span
+            className={`absolute -bottom-1 h-2.5 w-2.5 rotate-45 bg-[#FEFD4A] ${size === "mobile" ? "right-6" : "left-6"}`}
+          />
+        </div>
+      )}
+      <button
+        type="button"
+        aria-label={t(isResultLocked ? "unlockResult" : "lockResult")}
+        aria-pressed={isResultLocked}
+        title={t(isResultLocked ? "unlockResult" : "lockResult")}
+        disabled={results.length === 0 || isRolling}
+        onClick={handleLockButtonClick}
+        onPointerDown={startUnlockHold}
+        onPointerUp={finishUnlockHold}
+        onPointerCancel={cancelUnlockHold}
+        onContextMenu={(event) => event.preventDefault()}
+        onDragStart={(event) => event.preventDefault()}
+        key={lockButtonShake}
+        className={`flex select-none touch-none items-center justify-center gap-2 rounded-2xl shadow-lg transition active:scale-95 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${isResultLocked ? (size === "desktop" ? "h-16 w-32 px-2" : "h-14 w-26 px-2") : size === "desktop" ? "h-16 w-16" : "h-14 w-14"} ${isResultLocked ? "bg-red-300 text-slate-900 hover:bg-red-300" : "border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"} ${isUnlockHolding ? "lock-hold-fill" : ""} ${showUnlockHint ? "lock-button-shake" : ""}`}
+      >
+        {isResultLocked ? (
+          <>
+            <lucideReact.LockKeyhole className="h-6 w-6 shrink-0" />
+            <span className="whitespace-pre-line text-[11px] font-bold leading-tight text-center">
+              {t("holdToUnlockButton")}
+            </span>
+          </>
+        ) : (
+          <lucideReact.LockKeyholeOpen className="h-6 w-6" />
+        )}
+      </button>
+    </div>
+  );
+
+  useEffect(
+    () => () => {
+      if (unlockHoldTimerRef.current !== null) window.clearTimeout(unlockHoldTimerRef.current);
+      if (unlockHintTimerRef.current !== null) window.clearTimeout(unlockHintTimerRef.current);
     },
     [],
   );
@@ -1187,10 +1378,10 @@ function App() {
       </section>
 
       {/* プレイヤー設定エリア */}
-      <section className="bg-slate-800/80 border border-slate-700 rounded-2xl p-5 lg:p-6 shadow-xl space-y-4">
+      <section className="settings-player-container bg-slate-800/80 border border-slate-700 rounded-2xl p-5 lg:p-6 shadow-xl space-y-4">
         <div>
           <span className="text-sm font-bold text-slate-300 select-none">{t("drawRule")}</span>
-          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className="settings-rule-grid mt-2">
             {(
               [
                 ["random", t("random")],
@@ -1202,7 +1393,7 @@ function App() {
                 key={value}
                 type="button"
                 onClick={() => setLotteryRule(value)}
-                className={`rounded-xl px-3 py-2 text-xs font-bold transition cursor-pointer font-button ${
+                className={`settings-rule-button rounded-xl px-3 py-2 text-xs font-bold transition cursor-pointer font-button ${
                   lotteryRule === value
                     ? "bg-[#FEFD4A] text-slate-900 shadow-sm"
                     : "bg-[#6A46FE] text-white hover:bg-[#6A46FE] hover:text-white"
@@ -1220,16 +1411,16 @@ function App() {
                 : t("randomDescription")}
           </p>
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-bold text-slate-300 select-none">
+        <div className="settings-player-heading">
+          <span className="settings-player-count text-sm font-bold text-slate-300 select-none">
             {t("players")} ({players.length}
             {t("people")})
           </span>
           <label
-            className={`flex items-center gap-2.5 text-xs font-bold select-none ${lotteryRule === "variety" ? "text-slate-600 cursor-not-allowed" : "text-slate-300 cursor-pointer"}`}
+            className={`settings-duplicate-toggle flex items-center gap-2.5 text-xs font-bold select-none ${lotteryRule === "variety" ? "text-slate-600 cursor-not-allowed" : "text-slate-300 cursor-pointer"}`}
           >
-            <span>{t("allowDuplicates")}</span>
-            <div className="relative inline-flex items-center">
+            <span className="settings-duplicate-label">{t("allowDuplicates")}</span>
+            <div className="relative inline-flex shrink-0 items-center">
               <input
                 type="checkbox"
                 checked={allowDuplicates}
@@ -1315,7 +1506,7 @@ function App() {
             <button
               type="button"
               onClick={() => handleRedrawSingle(player.id)}
-              disabled={isRolling}
+              disabled={isRolling || isResultLocked}
               title={t("redrawWeapon", {
                 name: player.name || `${t("player")} ${index + 1}`,
               })}
@@ -1360,7 +1551,7 @@ function App() {
             <button
               type="button"
               onClick={() => handleRedrawSingle(player.id)}
-              disabled={isRolling}
+              disabled={isRolling || isResultLocked}
               title={t("redrawWeapon", {
                 name: player.name || `${t("player")} ${index + 1}`,
               })}
@@ -1415,8 +1606,8 @@ function App() {
         {[
           ["excluded", t("excludedWeapons")],
           ["players", t("playerLists")],
-          ["templates", t("playerTemplates")],
-          ["animation", t("lotteryAnimation")],
+          ["templates", t("templates")],
+          ["animation", t("lotterySettings")],
           ...(isElectron && !isPortable ? [["updates", t("appUpdates")]] : []),
         ].map(([value, label]) => (
           <button
@@ -1489,7 +1680,26 @@ function App() {
           </div>
         </section>
         <section className={detailSection === "templates" ? "" : "hidden"}>
-          <h3 className="mb-2 font-bold text-white">{t("playerTemplates")}</h3>
+          <h3 className="mb-1 font-bold text-white">{t("templates")}</h3>
+          <p className="mb-4 text-sm text-slate-400">{t("templatesDescription")}</p>
+          <div className="mb-3 flex gap-2 rounded-xl bg-slate-800 p-1">
+            {([
+              ["players", t("playerTemplates")],
+              ["lottery", t("lotteryTemplates")],
+            ] as const).map(([kind, label]) => (
+              <button
+                key={kind}
+                type="button"
+                onClick={() => {
+                  setTemplateKind(kind);
+                  setTemplateName("");
+                }}
+                className={`flex-1 rounded-lg px-3 py-2 text-sm font-bold transition cursor-pointer ${templateKind === kind ? "bg-[#6A46FE] text-white" : "text-slate-400 hover:bg-slate-700 hover:text-white"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <div className="flex gap-2">
             <input
               value={templateName}
@@ -1500,17 +1710,21 @@ function App() {
             <button
               type="button"
               onClick={() => {
-                const name = templateName.trim() || `${t("template")} ${templates.length + 1}`;
-                setTemplates((prev) =>
-                  [
-                    ...prev,
-                    {
-                      id: crypto.randomUUID(),
-                      name,
-                      players: players.map((player) => ({ ...player })),
-                    },
-                  ].slice(-10),
-                );
+                if (templateKind === "players") {
+                  const name = templateName.trim() || `${t("template")} ${templates.length + 1}`;
+                  setTemplates((prev) =>
+                    [...prev, { id: crypto.randomUUID(), name, players: players.map((player) => ({ ...player })) }].slice(-10),
+                  );
+                } else {
+                  const name = templateName.trim() || `${t("template")} ${lotteryTemplates.length + 1}`;
+                  setLotteryTemplates((prev) =>
+                    [...prev, {
+                      id: crypto.randomUUID(), name,
+                      categories: [...selectedCategories], subspecies: [...selectedSubspecies],
+                      allowDuplicates, rule: lotteryRule,
+                    }].slice(-10),
+                  );
+                }
                 setTemplateName("");
               }}
               className="rounded-lg bg-[#6A46FE] px-3 py-2 text-xs font-bold text-white transition cursor-pointer hover:bg-[#fefd4a] hover:text-slate-800"
@@ -1519,10 +1733,25 @@ function App() {
             </button>
           </div>
           <div className="mt-2 space-y-2">
-            {templates.length === 0 ? (
+            {(templateKind === "players" ? templates.length : lotteryTemplates.length) === 0 ? (
               <p className="text-sm text-slate-400">{t("noTemplates")}</p>
-            ) : (
+            ) : templateKind === "players" ? (
               templates.map((template) => {
+                const expanded = expandedTemplateIds.includes(template.id);
+                return (
+                  <div key={template.id} className="rounded-xl border border-slate-700 bg-slate-800/70 p-2">
+                    <div className="flex items-center gap-1">
+                      <button type="button" onClick={() => { setPlayers(template.players.map((player) => ({ ...player }))); setIsDetailsOpen(false); }} className="min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-left text-sm font-bold text-slate-200 cursor-pointer transition hover:bg-slate-700 hover:text-[#FEFD4A]">{template.name}</button>
+                      <button type="button" title={t("showTemplatePlayers")} onClick={() => setExpandedTemplateIds((prev) => expanded ? prev.filter((id) => id !== template.id) : [...prev, template.id])} className="rounded-lg p-2 transition text-slate-300 hover:bg-slate-700 hover:text-white cursor-pointer"><lucideReact.ChevronDown className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`} /></button>
+                      <button type="button" title={t("renameTemplate")} onClick={() => { const nextName = window.prompt(t("templateNamePlaceholder"), template.name)?.trim(); if (nextName) setTemplates((prev) => prev.map((item) => item.id === template.id ? { ...item, name: nextName } : item)); }} className="rounded-lg p-2 transition text-slate-300 hover:bg-slate-700 hover:text-white cursor-pointer"><lucideReact.Pencil className="h-4 w-4" /></button>
+                      <button type="button" title={t("deleteTemplate")} onClick={() => setTemplates((prev) => prev.filter((item) => item.id !== template.id))} className="rounded-lg p-2 transition text-slate-300 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"><lucideReact.Trash2 className="h-4 w-4" /></button>
+                    </div>
+                    {expanded && <div className="mt-2 grid grid-cols-2 gap-2">{template.players.map((player) => <div key={player.id} className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-3 text-sm font-bold text-white shadow-inner">{player.name}</div>)}</div>}
+                  </div>
+                );
+              })
+            ) : (
+              lotteryTemplates.map((template) => {
                 const expanded = expandedTemplateIds.includes(template.id);
                 return (
                   <div
@@ -1533,7 +1762,10 @@ function App() {
                       <button
                         type="button"
                         onClick={() => {
-                          setPlayers(template.players.map((player) => ({ ...player })));
+                          setSelectedCategories([...template.categories]);
+                          setSelectedSubspecies([...template.subspecies]);
+                          setAllowDuplicates(template.allowDuplicates);
+                          setLotteryRule(template.rule);
                           setIsDetailsOpen(false);
                         }}
                         className="min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-left text-sm font-bold text-slate-200 cursor-pointer transition hover:bg-slate-700 hover:text-[#FEFD4A]"
@@ -1542,7 +1774,7 @@ function App() {
                       </button>
                       <button
                         type="button"
-                        title={t("showTemplatePlayers")}
+                        title={t("showTemplateSettings")}
                         onClick={() =>
                           setExpandedTemplateIds((prev) =>
                             expanded
@@ -1564,7 +1796,7 @@ function App() {
                             .prompt(t("templateNamePlaceholder"), template.name)
                             ?.trim();
                           if (nextName)
-                            setTemplates((prev) =>
+                            setLotteryTemplates((prev) =>
                               prev.map((item) =>
                                 item.id === template.id ? { ...item, name: nextName } : item,
                               ),
@@ -1578,7 +1810,7 @@ function App() {
                         type="button"
                         title={t("deleteTemplate")}
                         onClick={() =>
-                          setTemplates((prev) => prev.filter((item) => item.id !== template.id))
+                          setLotteryTemplates((prev) => prev.filter((item) => item.id !== template.id))
                         }
                         className="rounded-lg p-2 transition text-slate-300 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
                       >
@@ -1586,15 +1818,11 @@ function App() {
                       </button>
                     </div>
                     {expanded && (
-                      <div className="mt-2 grid grid-cols-2 gap-2">
-                        {template.players.map((player) => (
-                          <div
-                            key={player.id}
-                            className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-3 text-sm font-bold text-white shadow-inner"
-                          >
-                            {player.name}
-                          </div>
-                        ))}
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">{t("drawRule")}: {t(template.rule)}</div>
+                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">{t("allowDuplicates")}: {t(template.allowDuplicates ? "duplicateOn" : "duplicateOff")}</div>
+                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">{t("categoryFilter")}: {template.categories.map((category) => t(`weaponCategories.${category}`)).join(", ")}</div>
+                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">{t("subspeciesFilter")}: {template.subspecies.map((subspecies) => t(`subspeciesCategories.${subspecies}`)).join(", ")}</div>
                       </div>
                     )}
                   </div>
@@ -1604,71 +1832,91 @@ function App() {
           </div>
         </section>
         <section className={detailSection === "animation" ? "" : "hidden"}>
-          <h3 className="mb-2 font-bold text-white">{t("lotteryAnimation")}</h3>
-          <div className="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-3 text-sm text-slate-200">
-            <span>{t("enableAnimation")}</span>
-            <DetailToggle checked={animationEnabled} onChange={setAnimationEnabled} />
-          </div>
-          <div className="mt-2 flex items-center justify-between rounded-lg bg-slate-800 px-3 py-3 text-sm text-slate-200">
-            <span
-              className={`flex items-center gap-2 ${!animationEnabled ? "text-slate-500" : "text-slate-200"}`}
-            >
-              <span>{t("enableLotterySound")}</span>
-              <a
-                href="https://soundeffect-lab.info/"
-                target="_blank"
-                rel="noreferrer"
-                className="text-[11px] font-normal text-slate-400 underline decoration-slate-600 underline-offset-2 hover:text-[#FEFD4A]"
-              >
-                {t("soundSource")}
-              </a>
-            </span>
-            <DetailToggle
-              checked={soundEnabled}
-              onChange={setSoundEnabled}
-              disabled={!animationEnabled}
-            />
-          </div>
-          {soundEnabled && (
-            <div className="mt-2 rounded-lg bg-slate-800 px-3 py-3">
-              <div className="mb-2 flex items-center justify-between text-sm text-slate-200">
-                <span>{t("soundVolume")}</span>
-                <span className="font-number font-bold text-[#FEFD4A]">
-                  {Math.round(soundVolume * 100)}%
-                </span>
+          <div className="space-y-5">
+            <section>
+              <h3 className="mb-2 font-bold text-white">{t("lotteryAnimation")}</h3>
+              <div className="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-3 text-sm text-slate-200">
+                <span>{t("enableAnimation")}</span>
+                <DetailToggle checked={animationEnabled} onChange={setAnimationEnabled} />
               </div>
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.05"
-                value={soundVolume}
-                onChange={(event) => setSoundVolume(Number(event.target.value))}
-                className="h-2 w-full cursor-ew-resize appearance-none rounded-full bg-slate-600 accent-[#FEFD4A] [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-[#FEFD4A]"
-              />
-            </div>
-          )}
-          <div className="mt-2 rounded-lg bg-slate-800 px-3 py-3">
-            <div className="mb-2 flex items-center justify-between text-sm text-slate-200">
-              <span className={!animationEnabled ? "text-slate-500" : "text-slate-200"}>
-                {t("animationDuration")}
-              </span>
-              <span
-                className={`font-number font-bold ${animationEnabled ? "text-[#FEFD4A]" : "text-slate-500"}`}
-              >
-                {(animationDuration / 1000).toFixed(1)}s
-              </span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="3000"
-              step="100"
-              value={animationDuration}
-              disabled={!animationEnabled}
-              onChange={(event) => setAnimationDuration(Number(event.target.value))}
-              className="h-2 w-full cursor-ew-resize appearance-none rounded-full bg-slate-600 accent-[#FEFD4A] disabled:cursor-not-allowed disabled:opacity-40 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-[#FEFD4A]"
-            />
+              {animationEnabled && (
+                <div className="mt-2 space-y-2">
+                  <div className="rounded-lg bg-slate-800 px-3 py-3">
+                    <div className="mb-2 flex items-center justify-between text-sm text-slate-200">
+                      <span>{t("animationDuration")}</span>
+                      <span className="font-number font-bold text-[#FEFD4A]">
+                        {(animationDuration / 1000).toFixed(1)}s
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="3000"
+                      step="100"
+                      value={animationDuration}
+                      onChange={(event) => setAnimationDuration(Number(event.target.value))}
+                      className="h-2 w-full cursor-ew-resize appearance-none rounded-full bg-slate-600 accent-[#FEFD4A] [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-[#FEFD4A]"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-3 text-sm text-slate-200">
+                    <span className="flex items-center gap-2">
+                      <span>{t("enableLotterySound")}</span>
+                      <a
+                        href="https://soundeffect-lab.info/"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[11px] font-normal text-slate-400 underline decoration-slate-600 underline-offset-2 hover:text-[#FEFD4A]"
+                      >
+                        {t("soundSource")}
+                      </a>
+                    </span>
+                    <DetailToggle checked={soundEnabled} onChange={setSoundEnabled} />
+                  </div>
+                  {soundEnabled && (
+                    <div className="rounded-lg bg-slate-800 px-3 py-3">
+                      <div className="mb-2 flex items-center justify-between text-sm text-slate-200">
+                        <span>{t("soundVolume")}</span>
+                        <span className="font-number font-bold text-[#FEFD4A]">
+                          {Math.round(soundVolume * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value={soundVolume}
+                        onChange={(event) => setSoundVolume(Number(event.target.value))}
+                        className="h-2 w-full cursor-ew-resize appearance-none rounded-full bg-slate-600 accent-[#FEFD4A] [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-[#FEFD4A]"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+            <section className="border-t border-slate-700 pt-4">
+              <h3 className="mb-2 font-bold text-white">{t("lotteryResults")}</h3>
+              <div className="flex items-center justify-between gap-4 rounded-lg bg-slate-800 px-3 py-3 text-sm text-slate-200">
+                <span>
+                  {t("showWeaponFuriganaPrefix")}
+                  <ruby>
+                    {t("furiganaKanji")}
+                    <rt className="text-xs font-normal select-none text-[#FEFD4A]">
+                      {t("furiganaKanjiReading")}
+                    </rt>
+                  </ruby>
+                  {t("furiganaRemainder")}
+                  <ruby>
+                    {t("furiganaSecondKanji")}
+                    <rt className="text-xs font-normal select-none text-[#FEFD4A]">
+                      {t("furiganaSecondReading")}
+                    </rt>
+                  </ruby>
+                  {t("showWeaponFuriganaSuffix")}
+                </span>
+                <DetailToggle checked={showWeaponFurigana} onChange={setShowWeaponFurigana} />
+              </div>
+            </section>
           </div>
         </section>
         {isElectron && (
@@ -2213,20 +2461,23 @@ function App() {
                 </div>
 
                 {/* 抽選ボタン */}
-                <div className="shrink-0 border-t border-slate-800 bg-slate-900/95 p-6 backdrop-blur">
+                <div className="flex shrink-0 gap-3 border-t border-slate-800 bg-slate-900/95 p-6 backdrop-blur">
+                  {renderResultLockButton("desktop")}
                   <button
                     type="button"
                     onClick={handleDraw}
-                    disabled={isShortage || isRolling}
-                    className="w-full bg-[#FEFD4A] hover:bg-[#FEFD4A] disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] text-slate-900 font-black font-button text-lg py-4 rounded-2xl shadow-lg transition duration-150 cursor-pointer"
+                    disabled={isResultLocked || (!isRolling && isShortage)}
+                    className={`min-w-0 flex-1 ${isRolling ? "bg-[#6A46FE] text-white hover:bg-[#6A46FE]" : "bg-[#FEFD4A] text-slate-900 hover:bg-[#FEFD4A]"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button rounded-2xl shadow-lg transition duration-150 cursor-pointer ${isResultLocked ? "py-3 text-base" : "py-4 text-lg"}`}
                   >
                     {isRolling
-                      ? t("rolling")
-                      : availableWeaponCount === 0
-                        ? `${t("noWeapon")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
-                        : isShortage
-                          ? `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
-                          : `${t("draw", { count: players.length })}`}
+                      ? t("skipAnimation")
+                      : isResultLocked
+                        ? t("resultLocked")
+                        : availableWeaponCount === 0
+                          ? `${t("noWeapon")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
+                          : isShortage
+                            ? `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
+                            : `${t("draw", { count: players.length })}`}
                   </button>
                 </div>
               </div>
@@ -2244,7 +2495,7 @@ function App() {
             className="h-full overflow-y-auto custom-scrollbar p-6 flex flex-col items-center"
           >
             <div className="w-full max-w-2xl py-2">
-              <div className="flex items-center justify-between mb-6 pb-3 border-b border-slate-800">
+              <div className="result-actions-header mb-6 pb-3 border-b border-slate-800">
                 <span className="text-sm font-bold text-slate-400 font-result">
                   {t("drawResults")}{" "}
                   {results.length > 0 &&
@@ -2281,7 +2532,7 @@ function App() {
         ) : (
           // 【抽選後】：全面に結果リストを表示
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain custom-scrollbar p-4 pb-40">
-            <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-800">
+            <div className="result-actions-header mb-4 pb-2 border-b border-slate-800">
               <span className="text-xs font-bold text-slate-400 font-result">
                 {t("drawResults")} ({results.length}
                 {t("people")})
@@ -2295,26 +2546,31 @@ function App() {
         {/* スマホ専用 固定フッターバー */}
         <div className="fixed bottom-0 left-0 right-0 p-4 bg-slate-900/95 backdrop-blur border-t border-slate-800 z-20">
           {results.length === 0 ? (
-            // 抽選前：大きな抽選ボタン1個
-            <button
-              type="button"
-              onClick={handleDraw}
-              disabled={isShortage || isRolling}
-              className="w-full bg-[#FEFD4A] hover:bg-[#FEFD4A] disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] text-slate-900 font-black font-button text-lg py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer"
-            >
-              {isRolling
-                ? t("rolling")
-                : availableWeaponCount === 0
-                  ? `${t("noWeapon")} (${availableWeaponCount}${language === "ja" ? "ブキ" : " weapons"})`
-                  : isShortage
-                    ? `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
-                    : `${t("draw", { count: players.length })}`}
-            </button>
+            // 抽選前：鍵と抽選ボタンを横並びで表示
+            <div className="flex gap-3">
+              {renderResultLockButton("mobile")}
+              <button
+                type="button"
+                onClick={handleDraw}
+                disabled={isResultLocked || (!isRolling && isShortage)}
+                className={`min-w-0 flex-1 ${isRolling ? "bg-[#6A46FE] text-white hover:bg-[#6A46FE]" : "bg-[#FEFD4A] text-slate-900 hover:bg-[#FEFD4A]"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button text-lg py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer`}
+              >
+                {isRolling
+                  ? <><lucideReact.FastForward className="mr-2 inline h-5 w-5" />{t("skipAnimation")}</>
+                  : isResultLocked
+                    ? t("resultLocked")
+                    : availableWeaponCount === 0
+                      ? `${t("noWeapon")} (${availableWeaponCount}${language === "ja" ? "ブキ" : " weapons"})`
+                      : isShortage
+                        ? `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
+                        : `${t("draw", { count: players.length })}`}
+              </button>
+            </div>
           ) : (
             // 抽選後：[設定] と [抽選する！] の2分割ボタン
             <div className="relative flex gap-3">
               {/* 抽選ボタンdisabled時の「設定を確認してね」吹き出し */}
-              {isShortage && (
+              {isShortage && !isResultLocked && (
                 <div className="absolute -top-12 left-4 z-30 animate-bounce pointer-events-none">
                   <div className="relative bg-[#FEFD4A] text-slate-900 text-xs font-bold font-button px-3 py-1.5 rounded-xl shadow-lg flex items-center gap-1">
                     <span>{t("checkSettings")}</span>
@@ -2335,12 +2591,19 @@ function App() {
               <button
                 type="button"
                 onClick={handleDraw}
-                disabled={isShortage || isRolling}
-                className="flex-[1.5] bg-[#FEFD4A] hover:bg-[#FEFD4A] disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] text-slate-900 font-black font-button text-base py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer flex items-center justify-center gap-2"
+                disabled={isResultLocked || (!isRolling && isShortage)}
+                className={`min-w-0 ${isResultLocked ? "flex-[1.2] px-1 py-3 text-xs leading-tight" : "flex-[1.5] py-3.5 text-base"} ${isRolling ? "bg-[#6A46FE] text-white hover:bg-[#6A46FE]" : "bg-[#FEFD4A] text-slate-900 hover:bg-[#FEFD4A]"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button rounded-2xl shadow-lg transition duration-150 cursor-pointer flex items-center justify-center gap-2`}
               >
-                <lucideReact.RotateCcw className="w-5 h-5" />
-                {isRolling ? t("rolling") : t("drawShort")}
+                {isRolling ? (
+                  <lucideReact.FastForward className="h-5 w-5 shrink-0" />
+                ) : (
+                  !isResultLocked && <lucideReact.RotateCcw className="h-5 w-5 shrink-0" />
+                )}
+                <span className="min-w-0 text-center">
+                  {isRolling ? t("skipAnimation") : isResultLocked ? t("resultLocked") : t("drawShort")}
+                </span>
               </button>
+              {renderResultLockButton("mobile")}
             </div>
           )}
         </div>
@@ -2390,14 +2653,16 @@ function App() {
                     setIsSheetOpen(false);
                     handleDraw();
                   }}
-                  disabled={isShortage || isRolling}
-                  className="w-full bg-[#FEFD4A] hover:bg-[#FEFD4A] disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] text-slate-900 font-black font-button text-base py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer"
+                  disabled={isResultLocked || (!isRolling && isShortage)}
+                  className={`w-full ${isRolling ? "bg-[#6A46FE] text-white hover:bg-[#6A46FE]" : "bg-[#FEFD4A] text-slate-900 hover:bg-[#FEFD4A]"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button text-base py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer`}
                 >
                   {isRolling
-                    ? t("rolling")
-                    : isShortage
-                      ? `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ" : " weapons"})`
-                      : t("applyAndDraw")}
+                    ? t("skipAnimation")
+                    : isResultLocked
+                      ? t("resultLocked")
+                      : isShortage
+                        ? `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ" : " weapons"})`
+                        : t("applyAndDraw")}
                 </button>
               </div>
             </div>
@@ -2661,8 +2926,8 @@ function App() {
                 >
                   <option value="excluded">{t("excludedWeapons")}</option>
                   <option value="players">{t("playerLists")}</option>
-                  <option value="templates">{t("playerTemplates")}</option>
-                  <option value="animation">{t("lotteryAnimation")}</option>
+                  <option value="templates">{t("templates")}</option>
+                  <option value="animation">{t("lotterySettings")}</option>
                   {isElectron && <option value="updates">{t("appUpdates")}</option>}
                 </select>
               </div>
