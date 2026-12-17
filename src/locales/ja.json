@@ -120,6 +120,17 @@
   "shareLinkLoadedToast": "共有内容を読み込んだよ！",
   "savePlayers": "プレイヤーリストをブラウザに保存",
   "playerLists": "プレイヤーリスト",
+  "accentColors": "アクセントカラー",
+  "releaseNotes": "リリースノート",
+  "releaseNotesDescription": "ブキみくじの更新履歴",
+  "releaseVersions": "バージョン",
+  "accentColorsDescription": "アプリ全体のメインカラーとサブカラーを選べます。",
+  "mainColor": "メイン",
+  "subColor": "サブ",
+  "accentTheme": {
+    "default": "スプラ3風(デフォルト)",
+    "orangeBlue": "スプラ1風"
+  },
   "languageSettings": "言語設定",
   "weaponCategories": {
     "シューター": "シューター",

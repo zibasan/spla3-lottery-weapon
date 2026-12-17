@@ -120,6 +120,17 @@
   "shareLinkLoadedToast": "Shared settings loaded!",
   "savePlayers": "Save the player list to the browser",
   "playerLists": "Player list",
+  "accentColors": "Accent colors",
+  "releaseNotes": "Release notes",
+  "releaseNotesDescription": "Version history of Weapon Lottery",
+  "releaseVersions": "Versions",
+  "accentColorsDescription": "Choose the main and secondary colors used throughout the app.",
+  "mainColor": "Main",
+  "subColor": "Sub",
+  "accentTheme": {
+    "default": "like Splatoon 3 (Default)",
+    "orangeBlue": "like Splatoon 1"
+  },
   "languageSettings": "Language",
   "weaponCategories": {
     "シューター": "Shooters",

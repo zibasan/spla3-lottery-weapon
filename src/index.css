@@ -8,11 +8,16 @@
   --font-button-ja: "Zen Kaku Gothic New", sans-serif;
   --font-button-en: "Inter", sans-serif;
   --font-number: "Google Sans Code", sans-serif;
+  --font-changelog: "Google Sans Code", "LINE Seed JP", monospace, sans-serif;
 }
 
 :root {
   --font-app-ja: "Zen Kaku Gothic New", sans-serif;
   --font-app-en: "Inter", sans-serif;
+  --accent-main: #fefd4a;
+  --accent-sub: #6a46fe;
+  --accent-main-foreground: #0f172a;
+  --accent-sub-foreground: #ffffff;
 }
 
 .font-app-ja {
@@ -68,7 +73,7 @@ html,
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background-color: #fefd4a;
+  background-color: var(--accent-main);
 }
 
 .settings-player-container {
@@ -222,7 +227,11 @@ html,
 
 .lock-hold-fill {
   --lock-fill: 0deg;
-  background: conic-gradient(from 0deg, #fefd4a var(--lock-fill), #fca5a5 var(--lock-fill));
+  background: conic-gradient(
+    from 0deg,
+    var(--accent-main) var(--lock-fill),
+    #fca5a5 var(--lock-fill)
+  );
   animation: lock-hold-fill 1.2s linear forwards;
 }
 

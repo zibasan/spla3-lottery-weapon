@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import { SiGithub } from "react-icons/si";
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
 import packageJson from "../package.json";
+import changelogMarkdown from "../CHANGELOG.md?raw";
 import {
   SUBSPECIES_TYPES,
   type SubspeciesType,
@@ -47,6 +48,8 @@ function App() {
     rule: "random" | "categoryRandom" | "variety";
   }
 
+  type AccentTheme = "default" | "orangeBlue";
+
   interface LotteryHistory {
     id: string;
     createdAt: string;
@@ -79,6 +82,10 @@ function App() {
   const [isShareMenuOpen, setIsShareMenuOpen] = useState(false);
   const [isShareCopied, setIsShareCopied] = useState(false);
   const [isGithubMenuOpen, setIsGithubMenuOpen] = useState<boolean>(false);
+  const [isReleaseNotesOpen, setIsReleaseNotesOpen] = useState(false);
+  const [activeReleaseVersion, setActiveReleaseVersion] = useState(
+    changelogMarkdown.match(/^## \[([^\]]+)\]/m)?.[1] ?? "",
+  );
   const [isLanguageMenuOpen, setIsLanguageMenuOpen] = useState<boolean>(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isOtherMenuOpen, setIsOtherMenuOpen] = useState(false);
@@ -97,6 +104,7 @@ function App() {
   const [lotteryTemplates, setLotteryTemplates] = useState<LotterySettingsTemplate[]>([]);
   const [templateName, setTemplateName] = useState("");
   const [templateKind, setTemplateKind] = useState<"players" | "lottery">("players");
+  const [accentTheme, setAccentTheme] = useState<AccentTheme>("default");
   const [animationEnabled, setAnimationEnabled] = useState(false);
   const [animationDuration, setAnimationDuration] = useState(1200);
   const [soundEnabled, setSoundEnabled] = useState(false);
@@ -111,7 +119,7 @@ function App() {
   const [expandedTemplateIds, setExpandedTemplateIds] = useState<string[]>([]);
   const [_editingTemplateId, _setEditingTemplateId] = useState<string | null>(null);
   const [detailSection, setDetailSection] = useState<
-    "excluded" | "players" | "templates" | "animation" | "updates"
+    "excluded" | "players" | "templates" | "animation" | "appearance" | "updates"
   >("excluded");
   const language = i18n.language === "en" ? "en" : "ja";
   const [shareFormat, setShareFormat] = useState<"markdown" | "plain">("markdown");
@@ -136,6 +144,23 @@ function App() {
   const unlockHoldTimerRef = useRef<number | null>(null);
   const unlockHintTimerRef = useRef<number | null>(null);
   const unlockHoldCompletedRef = useRef(false);
+  const accentColors: Record<
+    AccentTheme,
+    { main: string; sub: string; mainForeground: string; subForeground: string }
+  > = {
+    default: {
+      main: "#FEFD4A",
+      sub: "#6A46FE",
+      mainForeground: "#0f172a",
+      subForeground: "#ffffff",
+    },
+    orangeBlue: {
+      main: "#fa5a00",
+      sub: "#2851f6",
+      mainForeground: "#ffffff",
+      subForeground: "#ffffff",
+    },
+  };
 
   // Electron環境検出
   const isElectron =
@@ -257,19 +282,33 @@ function App() {
           soundEnabled: boolean;
           soundVolume: number;
           showWeaponFurigana: boolean;
-          detailSection: "excluded" | "players" | "templates" | "animation";
+          detailSection:
+            | "excluded"
+            | "players"
+            | "templates"
+            | "animation"
+            | "appearance"
+            | "changelog";
+          accentTheme?: AccentTheme;
           persistPlayers: boolean;
           savedPlayers: Player[];
         }>;
         setExcludedWeapons(settings.excludedWeapons ?? []);
         setTemplates(settings.templates ?? []);
         setLotteryTemplates(settings.lotteryTemplates ?? []);
+        if (["default", "orangeBlue"].includes(settings.accentTheme ?? "")) {
+          setAccentTheme(settings.accentTheme!);
+        }
         setAnimationEnabled(settings.animationEnabled ?? false);
         setAnimationDuration(settings.animationDuration ?? 1200);
         setSoundEnabled(settings.soundEnabled ?? false);
         setSoundVolume(settings.soundVolume ?? 0.7);
         setShowWeaponFurigana(settings.showWeaponFurigana ?? true);
-        setDetailSection(settings.detailSection ?? "excluded");
+        setDetailSection(
+          settings.detailSection === "changelog"
+            ? "excluded"
+            : (settings.detailSection ?? "excluded"),
+        );
         setPersistPlayers(settings.persistPlayers ?? false);
         if (
           settings.persistPlayers &&
@@ -341,6 +380,14 @@ function App() {
     };
   }, []);
 
+  useEffect(() => {
+    const colors = accentColors[accentTheme];
+    document.documentElement.style.setProperty("--accent-main", colors.main);
+    document.documentElement.style.setProperty("--accent-sub", colors.sub);
+    document.documentElement.style.setProperty("--accent-main-foreground", colors.mainForeground);
+    document.documentElement.style.setProperty("--accent-sub-foreground", colors.subForeground);
+  }, [accentTheme]);
+
   // 抽選結果がある場合、共有URLを事前生成しておく（共有操作を即座に完了させる）
   useEffect(() => {
     if (results.length === 0) return;
@@ -362,6 +409,7 @@ function App() {
           excludedWeapons,
           templates,
           lotteryTemplates,
+          accentTheme,
           animationEnabled,
           animationDuration,
           soundEnabled,
@@ -378,6 +426,7 @@ function App() {
     excludedWeapons,
     templates,
     lotteryTemplates,
+    accentTheme,
     animationEnabled,
     animationDuration,
     soundEnabled,
@@ -698,6 +747,15 @@ function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isShortage, isResultLocked, handleDraw]);
 
+  useEffect(() => {
+    if (!isReleaseNotesOpen) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsReleaseNotesOpen(false);
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [isReleaseNotesOpen]);
+
   // プレイヤーごとの個別再抽選
   const handleRedrawSingle = (playerId: string) => {
     if (isResultLocked) return;
@@ -850,11 +908,17 @@ function App() {
       setIsImageSaving(false);
       return;
     }
+    const mainAccent =
+      getComputedStyle(document.documentElement).getPropertyValue("--accent-main").trim() ||
+      "#FEFD4A";
+    const subAccent =
+      getComputedStyle(document.documentElement).getPropertyValue("--accent-sub").trim() ||
+      "#6A46FE";
     context.scale(scale, scale);
     const imageFont = language === "ja" ? "'Zen Kaku Gothic New'" : "Inter";
     context.fillStyle = "#0f172a";
     context.fillRect(0, 0, width, height);
-    context.fillStyle = "#FEFD4A";
+    context.fillStyle = mainAccent;
     context.font = `900 34px ${imageFont}, sans-serif`;
     context.fillText(t("resultTitleShort"), 48, 62);
     context.fillStyle = "#94a3b8";
@@ -867,14 +931,14 @@ function App() {
       context.beginPath();
       context.roundRect(40, y, width - 80, 72, 16);
       context.fill();
-      context.fillStyle = "#6A46FE";
+      context.fillStyle = subAccent;
       context.beginPath();
       context.roundRect(56, y + 12, 270, 48, 12);
       context.fill();
       context.fillStyle = "#ffffff";
       context.font = `700 22px 'Google Sans Code', 'LINE Seed JP', sans-serif`;
       context.fillText(`#${index + 1} ${player.name || `${t("player")} ${index + 1}`}`, 74, y + 43);
-      context.fillStyle = "#FEFD4A";
+      context.fillStyle = mainAccent;
       context.font = `700 18px ${imageFont}, sans-serif`;
       context.fillText(t(`weaponCategories.${weapon?.category}`) ?? t("none"), 350, y + 31);
       context.fillStyle = "#ffffff";
@@ -888,7 +952,7 @@ function App() {
           const prefixWidth = context.measureText(weaponName.slice(0, rubyIndex)).width;
           const targetWidth = context.measureText(weapon.ruby.target).width;
           context.font = `600 12px 'LINE Seed JP', sans-serif`;
-          context.fillStyle = "#FEFD4A";
+          context.fillStyle = mainAccent;
           const rubyWidth = context.measureText(weapon.ruby.text).width;
           context.fillText(
             weapon.ruby.text,
@@ -943,7 +1007,7 @@ function App() {
                 onClick={() => setShareFormat(format)}
                 className={`result-action-format-choice rounded-md transition cursor-pointer ${
                   shareFormat === format
-                    ? "bg-[#FEFD4A] text-slate-900 shadow-sm"
+                    ? "bg-(--accent-main) text-(--accent-main-foreground) shadow-sm"
                     : "text-slate-400 hover:text-slate-200"
                 }`}
               >
@@ -971,7 +1035,7 @@ function App() {
           type="button"
           onClick={handleDownloadImage}
           title={t("saveImageDesc")}
-          className="result-action-button result-action-save max-lg:hidden rounded-lg bg-[#6A46FE] px-3 text-xs font-bold text-white transition hover:bg-[#6A46FE] active:scale-95 font-button cursor-pointer"
+          className="result-action-button result-action-save max-lg:hidden rounded-lg bg-(--accent-sub) px-3 text-xs font-bold text-(--accent-sub-foreground) transition hover:bg-(--accent-sub) active:scale-95 font-button cursor-pointer"
         >
           <lucideReact.ImageDown className="result-action-icon h-3.5 w-3.5" />
           <span>{isImageSaving ? "Saving…" : t("saveImage")}</span>
@@ -990,12 +1054,12 @@ function App() {
             key={item.id}
             type="button"
             onClick={() => restoreHistory(item)}
-            className="w-full rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-left transition hover:border-[#6A46FE] hover:bg-[#6A46FE]/20 cursor-pointer"
+            className="w-full rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-left transition hover:border-(--accent-sub) hover:bg-(--accent-sub)/20 cursor-pointer"
           >
             <span className="block text-[11px] text-slate-400">
               {new Date(item.createdAt).toLocaleString("ja-JP")}
             </span>
-            <span className="block text-[11px] text-[#FEFD4A]">
+            <span className="block text-[11px] text-(--accent-main)">
               {item.rule === "categoryRandom"
                 ? t("categoryRandom")
                 : item.rule === "variety"
@@ -1018,7 +1082,7 @@ function App() {
           <button
             type="button"
             onClick={clearHistory}
-            className="w-full rounded-2xl bg-[#6A46FE] py-3.5 text-sm font-black text-slate-100 shadow-lg transition hover:bg-rose-400/90 cursor-pointer"
+            className="w-full rounded-2xl bg-(--accent-sub) py-3.5 text-sm font-black text-(--accent-sub-foreground) shadow-lg transition hover:bg-(--accent-main) hover:text-(--accent-main-foreground) cursor-pointer"
           >
             {t("deleteHistory")}
           </button>
@@ -1047,7 +1111,7 @@ function App() {
         <ruby>
           {target}
           <rt
-            className={`text-xs font-normal select-none ${muted ? "text-slate-500" : "text-[#FEFD4A]"}`}
+            className={`text-xs font-normal select-none ${muted ? "text-slate-500" : "text-(--accent-main)"}`}
           >
             {text}
           </rt>
@@ -1222,14 +1286,14 @@ function App() {
         <div
           key={lockButtonShake}
           role="status"
-          className={`unlock-hint-lifecycle pointer-events-none z-100 mb-2 w-max max-w-56 rounded-xl bg-[#FEFD4A] px-3 py-2 text-center text-xs font-bold text-slate-900 shadow-lg ${size === "mobile" ? "fixed bottom-20 right-4" : "absolute bottom-full left-0"}`}
+          className={`unlock-hint-lifecycle pointer-events-none z-100 mb-2 w-max max-w-56 rounded-xl bg-(--accent-main) px-3 py-2 text-center text-xs font-bold text-(--accent-main-foreground) shadow-lg ${size === "mobile" ? "fixed bottom-20 right-4" : "absolute bottom-full left-0"}`}
           onAnimationEnd={(event) => {
             if (event.animationName === "unlock-hint-lifecycle") setShowUnlockHint(false);
           }}
         >
           {t("holdToUnlockHint")}
           <span
-            className={`absolute -bottom-1 h-2.5 w-2.5 rotate-45 bg-[#FEFD4A] ${size === "mobile" ? "right-6" : "left-6"}`}
+            className={`absolute -bottom-1 h-2.5 w-2.5 rotate-45 bg-(--accent-main) ${size === "mobile" ? "right-6" : "left-6"}`}
           />
         </div>
       )}
@@ -1280,7 +1344,7 @@ function App() {
           setShareImportDone(false);
           setIsShareImportOpen(true);
         }}
-        className={`flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed py-2 text-xs font-bold transition cursor-pointer font-button ${shareImportDone ? "border-emerald-400/60 text-emerald-300" : "border-slate-700 text-slate-400 hover:border-[#FEFD4A]/60 hover:text-[#FEFD4A]"}`}
+        className={`flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed py-2 text-xs font-bold transition cursor-pointer font-button ${shareImportDone ? "border-emerald-400/60 text-emerald-300" : "border-slate-700 text-slate-400 hover:border-(--accent-main)/60 hover:text-(--accent-main)"}`}
       >
         <lucideReact.Link2 className="h-4 w-4" />
         <span>{shareImportDone ? t("shareLinkLoadedButton") : t("loadShareLink")}</span>
@@ -1291,7 +1355,7 @@ function App() {
         <div className="mb-3 flex items-center justify-between gap-3">
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-sm font-bold text-slate-300 select-none">
             <span>{t("categoryFilter")}</span>
-            <span className="whitespace-nowrap text-xs text-[#FEFD4A] bg-[#FEFD4A]/10 px-2 py-0.5 rounded-full font-bold">
+            <span className="whitespace-nowrap text-xs text-(--accent-main) bg-(--accent-main)/10 py-0.5 rounded-full font-bold">
               {t("weaponCandiateAmount", { count: availableWeaponCount })}
             </span>
           </span>
@@ -1299,7 +1363,7 @@ function App() {
             <button
               type="button"
               onClick={selectAll}
-              className="text-slate-400 hover:text-[#FEFD4A] enabled:underline cursor-pointer transition disabled:text-slate-600 disabled:cursor-not-allowed"
+              className="text-slate-400 hover:text-(--accent-main) enabled:underline cursor-pointer transition disabled:text-slate-600 disabled:cursor-not-allowed"
               disabled={selectedCategories.length === 11}
             >
               {t("selectAll")}
@@ -1307,7 +1371,7 @@ function App() {
             <button
               type="button"
               onClick={clearAll}
-              className="text-slate-400 hover:text-[#FEFD4A] enabled:underline cursor-pointer transition disabled:text-slate-600 disabled:cursor-not-allowed"
+              className="text-slate-400 hover:text-(--accent-main) enabled:underline cursor-pointer transition disabled:text-slate-600 disabled:cursor-not-allowed"
               disabled={selectedCategories.length === 0}
             >
               {t("clearAll")}
@@ -1326,8 +1390,8 @@ function App() {
                 onClick={() => toggleCategory(category)}
                 className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer font-button ${
                   isSelected
-                    ? "bg-[#FEFD4A] text-slate-900 shadow-sm"
-                    : "bg-[#6A46FE] text-white hover:bg-[#6A46FE] hover:text-white"
+                    ? "bg-(--accent-main) text-(--accent-main-foreground) shadow-sm"
+                    : "bg-(--accent-sub) text-(--accent-sub-foreground) hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground)"
                 }`}
               >
                 {t(`weaponCategories.${category}`)}
@@ -1346,7 +1410,7 @@ function App() {
               <button
                 type="button"
                 onClick={() => setSelectedSubspecies([...SUBSPECIES_TYPES])}
-                className="text-slate-400 hover:text-[#FEFD4A] cursor-pointer enabled:underline transition disabled:text-slate-600 disabled:cursor-not-allowed"
+                className="text-slate-400 hover:text-(--accent-main) cursor-pointer enabled:underline transition disabled:text-slate-600 disabled:cursor-not-allowed"
                 disabled={selectedSubspecies.length === 6}
               >
                 {t("selectAll")}
@@ -1354,7 +1418,7 @@ function App() {
               <button
                 type="button"
                 onClick={() => setSelectedSubspecies([])}
-                className="text-slate-400 hover:text-[#FEFD4A] cursor-pointer enabled:underline transition disabled:text-slate-600 disabled:cursor-not-allowed"
+                className="text-slate-400 hover:text-(--accent-main) cursor-pointer enabled:underline transition disabled:text-slate-600 disabled:cursor-not-allowed"
                 disabled={selectedSubspecies.length === 0}
               >
                 {t("clearAll")}
@@ -1371,8 +1435,8 @@ function App() {
                   onClick={() => toggleSubspecies(subspecies)}
                   className={`px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer font-button ${
                     isSelected
-                      ? "bg-[#FEFD4A] text-slate-900 shadow-sm"
-                      : "bg-[#6A46FE] text-white hover:bg-[#6A46FE] hover:text-white"
+                      ? "bg-(--accent-main) text-(--accent-main-foreground) shadow-sm"
+                      : "bg-(--accent-sub) text-(--accent-sub-foreground) hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground)"
                   }`}
                 >
                   {t(`subspeciesCategories.${subspecies}`)}
@@ -1401,8 +1465,8 @@ function App() {
                 onClick={() => setLotteryRule(value)}
                 className={`settings-rule-button rounded-xl px-3 py-2 text-xs font-bold transition cursor-pointer font-button ${
                   lotteryRule === value
-                    ? "bg-[#FEFD4A] text-slate-900 shadow-sm"
-                    : "bg-[#6A46FE] text-white hover:bg-[#6A46FE] hover:text-white"
+                    ? "bg-(--accent-main) text-(--accent-main-foreground) shadow-sm"
+                    : "bg-(--accent-sub) text-(--accent-sub-foreground) hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground)"
                 }`}
               >
                 {label}
@@ -1434,7 +1498,7 @@ function App() {
                 disabled={lotteryRule === "variety"}
                 className="sr-only peer"
               />
-              <div className="relative w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:bg-[#FEFD4A] peer-disabled:opacity-40 transition-colors">
+              <div className="relative w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:bg-(--accent-main) peer-disabled:opacity-40 transition-colors">
                 <span
                   className={`absolute top-0.5 left-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[10px] font-black leading-none text-slate-700 shadow-[0_1px_4px_rgba(0,0,0,0.55)] transition-transform ${allowDuplicates ? "translate-x-4" : ""}`}
                 >
@@ -1461,7 +1525,7 @@ function App() {
                 value={player.name}
                 onChange={(e) => updatePlayerName(player.id, e.target.value)}
                 placeholder={`${t("player")} ${index + 1}`}
-                className="min-w-0 flex-1 bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-1.5 text-sm text-white focus:outline-none focus:border-[#FEFD4A] font-result transition-colors"
+                className="min-w-0 flex-1 bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-1.5 text-sm text-white focus:outline-none focus:border-(--accent-main) font-result transition-colors"
               />
               {players.length > 1 && (
                 <button
@@ -1481,7 +1545,7 @@ function App() {
           <button
             type="button"
             onClick={addPlayer}
-            className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-700 py-2 text-xs font-bold text-slate-400 transition hover:border-[#FEFD4A]/60 hover:text-[#FEFD4A] cursor-pointer font-button"
+            className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-700 py-2 text-xs font-bold text-slate-400 transition hover:border-(--accent-main)/60 hover:text-(--accent-main) cursor-pointer font-button"
           >
             <lucideReact.Plus className="h-4 w-4" />
             <span>{t("addPlayer").replace(/^[＋+]\s*/, "")}</span>
@@ -1516,7 +1580,7 @@ function App() {
               title={t("redrawWeapon", {
                 name: player.name || `${t("player")} ${index + 1}`,
               })}
-              className="lg:hidden flex h-10 w-10 items-center justify-center rounded-xl bg-slate-700/60 p-2 hover:bg-[#FEFD4A] hover:text-slate-900 text-slate-300 transition active:scale-90 cursor-pointer shrink-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-700/60 disabled:hover:text-slate-300"
+              className="lg:hidden flex h-10 w-10 items-center justify-center rounded-xl bg-slate-700/60 p-2 hover:bg-(--accent-main) hover:text-(--accent-main-foreground) text-slate-300 transition active:scale-90 cursor-pointer shrink-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-700/60 disabled:hover:text-slate-300"
             >
               <lucideReact.RotateCcw className="h-5 w-5" />
             </button>
@@ -1528,7 +1592,7 @@ function App() {
               <div className="flex flex-wrap items-center justify-start lg:justify-end gap-x-2.5 gap-y-1 min-w-0 flex-1">
                 {/* カテゴリバッジ */}
                 <span
-                  className={`text-[10px] lg:text-[11px] font-semibold px-2 lg:px-2.5 py-0.5 rounded-full font-result shrink-0 ${isRolling ? "bg-slate-700/50 text-slate-500" : "bg-yellow-400/20 text-yellow-300"}`}
+                  className={`text-[10px] lg:text-[11px] font-semibold px-2 lg:px-2.5 py-0.5 rounded-full font-result shrink-0 ${isRolling ? "bg-slate-700/50 text-slate-500" : "bg-(--accent-main)/20 text-(--accent-main)"}`}
                 >
                   {t(`weaponCategories.${weapon.category}`)}
                 </span>
@@ -1561,7 +1625,7 @@ function App() {
               title={t("redrawWeapon", {
                 name: player.name || `${t("player")} ${index + 1}`,
               })}
-              className="hidden lg:flex p-2 rounded-xl bg-slate-700/60 hover:bg-[#FEFD4A] hover:text-slate-900 text-slate-300 transition active:scale-90 cursor-pointer shrink-0 ml-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-700/60 disabled:hover:text-slate-300"
+              className="hidden lg:flex p-2 rounded-xl bg-slate-700/60 hover:bg-(--accent-main) hover:text-(--accent-main-foreground) text-slate-300 transition active:scale-90 cursor-pointer shrink-0 ml-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-700/60 disabled:hover:text-slate-300"
             >
               <lucideReact.RotateCcw className="w-4 h-4" />
             </button>
@@ -1591,7 +1655,7 @@ function App() {
           disabled={disabled}
           className="sr-only peer"
         />
-        <div className="relative h-5 w-9 rounded-full bg-slate-700 transition-colors duration-200 peer-checked:bg-[#FEFD4A] peer-focus:outline-none peer-disabled:opacity-40">
+        <div className="relative h-5 w-9 rounded-full bg-slate-700 transition-colors duration-200 peer-checked:bg-(--accent-main) peer-focus:outline-none peer-disabled:opacity-40">
           <span
             className={`absolute left-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[10px] font-black leading-none text-slate-700 shadow-[0_1px_4px_rgba(0,0,0,0.55)] transition-transform duration-200 peer-checked:translate-x-4 ${checked ? "translate-x-4" : ""}`}
           >
@@ -1606,6 +1670,80 @@ function App() {
     </label>
   );
 
+  const renderChangelogText = (line: string, keyPrefix: string) =>
+    line.split(/(\[[^\]]+\]\([^)]+\))/g).map((part, index) => {
+      const match = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+      return match ? (
+        <a
+          key={`${keyPrefix}-${index}`}
+          href={match[2]}
+          target="_blank"
+          rel="noreferrer"
+          className="text-(--accent-main) underline underline-offset-2 hover:brightness-125"
+        >
+          {match[1]}
+        </a>
+      ) : (
+        part
+      );
+    });
+
+  const renderChangelog = () =>
+    changelogMarkdown.split(/\r?\n/).map((line, index) => {
+      if (!line.trim()) return <div key={`space-${index}`} className="h-2" />;
+      const heading = line.match(/^(#{1,3})\s+(.+)$/);
+      if (heading) {
+        const versionMatch =
+          heading[1].length === 2 ? heading[2].match(/^(?:\[([^\]]+)\]|(\d+\.\d+\.\d+))/) : null;
+        const version = versionMatch?.[1] ?? versionMatch?.[2];
+        const versionId = versionMatch
+          ? `release-version-${version?.replace(/[^a-zA-Z0-9.-]/g, "-")}`
+          : undefined;
+        const text = renderChangelogText(heading[2], `heading-${index}`);
+        if (heading[1].length === 1)
+          return (
+            <h2 key={index} className="mb-4 text-xl font-extrabold text-white">
+              {text}
+            </h2>
+          );
+        if (heading[1].length === 2)
+          return (
+            <h3
+              key={index}
+              id={versionId}
+              className="mb-2 mt-5 scroll-mt-4 border-b border-slate-700 pb-1 text-lg font-bold text-(--accent-main)"
+            >
+              {text}
+            </h3>
+          );
+        return (
+          <h4 key={index} className="mb-1 mt-3 text-sm font-bold text-slate-200">
+            {text}
+          </h4>
+        );
+      }
+      const bullet = line.match(/^\s*[*+-]\s+(.+)$/);
+      if (bullet)
+        return (
+          <div
+            key={index}
+            className="relative pl-4 text-sm leading-relaxed text-slate-300 before:absolute before:left-1 before:text-(--accent-sub) before:content-['•']"
+          >
+            {renderChangelogText(bullet[1], `line-${index}`)}
+          </div>
+        );
+      return (
+        <p key={index} className="text-sm leading-relaxed text-slate-300">
+          {renderChangelogText(line, `line-${index}`)}
+        </p>
+      );
+    });
+
+  const changelogVersions = Array.from(
+    changelogMarkdown.matchAll(/^## (?:\[([^\]]+)\]|(\d+\.\d+\.\d+))/gm),
+    (match) => match[1] ?? match[2],
+  );
+
   const detailsContent = (
     <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
       <nav className="hidden w-56 shrink-0 border-r border-slate-800 bg-slate-950/30 p-3 lg:block">
@@ -1613,6 +1751,7 @@ function App() {
           ["excluded", t("excludedWeapons")],
           ["players", t("playerLists")],
           ["templates", t("templates")],
+          ["appearance", t("accentColors")],
           ["animation", t("lotterySettings")],
           ...(isElectron && !isPortable ? [["updates", t("appUpdates")]] : []),
         ].map(([value, label]) => (
@@ -1621,10 +1760,16 @@ function App() {
             type="button"
             onClick={() =>
               setDetailSection(
-                value as "excluded" | "players" | "templates" | "animation" | "updates",
+                value as
+                  | "excluded"
+                  | "players"
+                  | "templates"
+                  | "animation"
+                  | "appearance"
+                  | "updates",
               )
             }
-            className={`mb-1 w-full rounded-xl px-3 py-2 text-left text-sm font-bold cursor-pointer transition ${detailSection === value ? "bg-[#6A46FE] text-white" : "text-slate-400 hover:bg-slate-800 hover:text-white"}`}
+            className={`mb-1 w-full rounded-xl px-3 py-2 text-left text-sm font-bold cursor-pointer transition ${detailSection === value ? "bg-(--accent-sub) text-(--accent-sub-foreground)" : "text-slate-400 hover:bg-slate-800 hover:text-white"}`}
           >
             {label}
           </button>
@@ -1637,7 +1782,7 @@ function App() {
             <button
               type="button"
               onClick={() => setExcludedWeapons([])}
-              className="text-sm text-[#FEFD4A] transition cursor-pointer disabled:text-slate-500 disabled:cursor-not-allowed enabled:underline"
+              className="text-sm text-(--accent-main) transition cursor-pointer disabled:text-slate-500 disabled:cursor-not-allowed enabled:underline"
               disabled={excludedWeapons.length === 0}
             >
               {t("clearExcluded")}
@@ -1663,10 +1808,10 @@ function App() {
                         : [...prev, weapon.name],
                     )
                   }
-                  className={`flex min-w-0 items-center gap-2 rounded-xl border px-2 py-2 text-left text-xs transition cursor-pointer ${checked ? "border-[#FEFD4A] bg-[#FEFD4A]/15 text-white" : "border-slate-700 bg-slate-800/70 text-slate-300 hover:border-[#6A46FE]"} disabled:cursor-not-allowed disabled:opacity-30`}
+                  className={`flex min-w-0 items-center gap-2 rounded-xl border px-2 py-2 text-left text-xs transition cursor-pointer ${checked ? "border-(--accent-main) bg-(--accent-main)/15 text-white" : "border-slate-700 bg-slate-800/70 text-slate-300 hover:border-(--accent-sub)"} disabled:cursor-not-allowed disabled:opacity-30`}
                 >
                   <span
-                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-md border ${checked ? "border-[#FEFD4A] bg-[#FEFD4A] text-slate-900" : "border-slate-500"}`}
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-md border ${checked ? "border-(--accent-main) bg-(--accent-main) text-(--accent-main-foreground)" : "border-slate-500"}`}
                   >
                     {checked && <lucideReact.Check className="h-3 w-3" strokeWidth={3} />}
                   </span>
@@ -1683,6 +1828,52 @@ function App() {
           <div className="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-3 text-sm text-slate-200">
             <span>{t("savePlayers")}</span>
             <DetailToggle checked={persistPlayers} onChange={setPersistPlayers} />
+          </div>
+        </section>
+        <section className={detailSection === "appearance" ? "" : "hidden"}>
+          <h3 className="mb-1 font-bold text-white">{t("accentColors")}</h3>
+          <p className="mb-4 text-sm text-slate-400">{t("accentColorsDescription")}</p>
+          <div className="flex flex-wrap gap-2">
+            {(["default", "orangeBlue"] as const).map((theme) => {
+              const colors = accentColors[theme];
+              const selected = accentTheme === theme;
+              return (
+                <button
+                  key={theme}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setAccentTheme(theme)}
+                  className={`min-w-32 max-w-48 flex-1 overflow-hidden rounded-xl border-2 text-center transition cursor-pointer ${selected ? "border-(--accent-main) bg-(--accent-main)/15 ring-4 ring-(--accent-main)/35 shadow-[0_0_18px_color-mix(in_srgb,var(--accent-main)_45%,transparent)]" : "border-slate-700 hover:border-slate-500"}`}
+                >
+                  <span className="relative block h-20 overflow-hidden">
+                    <span
+                      className="absolute inset-0"
+                      style={{
+                        backgroundColor: colors.main,
+                        clipPath: "polygon(0 0, 58% 0, 42% 100%, 0 100%)",
+                      }}
+                    />
+                    <span
+                      className="absolute inset-0"
+                      style={{
+                        backgroundColor: colors.sub,
+                        clipPath: "polygon(58% 0, 100% 0, 100% 100%, 42% 100%)",
+                      }}
+                    />
+                    {selected && (
+                      <span className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-slate-950 text-white shadow-lg ring-2 ring-white/90">
+                        <lucideReact.Check className="h-4 w-4" strokeWidth={3} />
+                      </span>
+                    )}
+                  </span>
+                  <span
+                    className={`flex min-h-10 items-center justify-center px-2 py-2 text-sm font-bold ${theme === "orangeBlue" ? "text-white" : "text-slate-100"} ${selected ? "bg-(--accent-main)/15" : "bg-slate-800"}`}
+                  >
+                    {t(`accentTheme.${theme}`)}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </section>
         <section className={detailSection === "templates" ? "" : "hidden"}>
@@ -1702,7 +1893,7 @@ function App() {
                   setTemplateKind(kind);
                   setTemplateName("");
                 }}
-                className={`flex-1 rounded-lg px-3 py-2 text-sm font-bold transition cursor-pointer ${templateKind === kind ? "bg-[#6A46FE] text-white" : "text-slate-400 hover:bg-slate-700 hover:text-white"}`}
+                className={`flex-1 rounded-lg px-3 py-2 text-sm font-bold transition cursor-pointer ${templateKind === kind ? "bg-(--accent-sub) text-(--accent-sub-foreground)" : "text-slate-400 hover:bg-slate-700 hover:text-white"}`}
               >
                 {label}
               </button>
@@ -1713,7 +1904,7 @@ function App() {
               value={templateName}
               onChange={(event) => setTemplateName(event.target.value)}
               placeholder={t("templateNamePlaceholder")}
-              className="min-w-0 flex-1 rounded-lg border focus:border-[1.55px] transition border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white outline-none focus:border-[#6A46FE]"
+              className="min-w-0 flex-1 rounded-lg border focus:border-[1.55px] transition border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white outline-none focus:border-(--accent-sub)"
             />
             <button
               type="button"
@@ -1749,7 +1940,7 @@ function App() {
                 }
                 setTemplateName("");
               }}
-              className="rounded-lg bg-[#6A46FE] px-3 py-2 text-xs font-bold text-white transition cursor-pointer hover:bg-[#fefd4a] hover:text-slate-800"
+              className="rounded-lg bg-(--accent-sub) px-3 py-2 text-xs font-bold text-(--accent-sub-foreground) transition cursor-pointer hover:bg-(--accent-main) hover:text-(--accent-main-foreground)"
               title="保存"
             >
               <lucideReact.Save className="h-5 w-5" strokeWidth={2} />
@@ -1773,7 +1964,7 @@ function App() {
                           setPlayers(template.players.map((player) => ({ ...player })));
                           setIsDetailsOpen(false);
                         }}
-                        className="min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-left text-sm font-bold text-slate-200 cursor-pointer transition hover:bg-slate-700 hover:text-[#FEFD4A]"
+                        className="min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-left text-sm font-bold text-slate-200 cursor-pointer transition hover:bg-slate-700 hover:text-(--accent-main)"
                       >
                         {template.name}
                       </button>
@@ -1830,7 +2021,7 @@ function App() {
                         {template.players.map((player) => (
                           <div
                             key={player.id}
-                            className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-3 text-sm font-bold text-white shadow-inner"
+                            className="rounded-xl border border-(--accent-sub)/50 bg-[#26105f] px-3 py-3 text-sm font-bold text-white shadow-inner"
                           >
                             {player.name}
                           </div>
@@ -1858,7 +2049,7 @@ function App() {
                           setLotteryRule(template.rule);
                           setIsDetailsOpen(false);
                         }}
-                        className="min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-left text-sm font-bold text-slate-200 cursor-pointer transition hover:bg-slate-700 hover:text-[#FEFD4A]"
+                        className="min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-left text-sm font-bold text-slate-200 cursor-pointer transition hover:bg-slate-700 hover:text-(--accent-main)"
                       >
                         {template.name}
                       </button>
@@ -1914,20 +2105,20 @@ function App() {
                     </div>
                     {expanded && (
                       <div className="mt-2 flex flex-wrap gap-2">
-                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">
+                        <div className="rounded-xl border border-(--accent-sub)/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">
                           {t("drawRule")}: {t(template.rule)}
                         </div>
-                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">
+                        <div className="rounded-xl border border-(--accent-sub)/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">
                           {t("allowDuplicates")}:{" "}
                           {t(template.allowDuplicates ? "duplicateOn" : "duplicateOff")}
                         </div>
-                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">
+                        <div className="rounded-xl border border-(--accent-sub)/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">
                           {t("categoryFilter")}:{" "}
                           {template.categories
                             .map((category) => t(`weaponCategories.${category}`))
                             .join(", ")}
                         </div>
-                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">
+                        <div className="rounded-xl border border-(--accent-sub)/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">
                           {t("subspeciesFilter")}:{" "}
                           {template.subspecies
                             .map((subspecies) => t(`subspeciesCategories.${subspecies}`))
@@ -1954,7 +2145,7 @@ function App() {
                   <div className="rounded-lg bg-slate-800 px-3 py-3">
                     <div className="mb-2 flex items-center justify-between text-sm text-slate-200">
                       <span>{t("animationDuration")}</span>
-                      <span className="font-number font-bold text-[#FEFD4A]">
+                      <span className="font-number font-bold text-(--accent-main)">
                         {(animationDuration / 1000).toFixed(1)}s
                       </span>
                     </div>
@@ -1965,7 +2156,7 @@ function App() {
                       step="100"
                       value={animationDuration}
                       onChange={(event) => setAnimationDuration(Number(event.target.value))}
-                      className="h-2 w-full cursor-ew-resize appearance-none rounded-full bg-slate-600 accent-[#FEFD4A] [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-[#FEFD4A]"
+                      className="h-2 w-full cursor-ew-resize appearance-none rounded-full bg-slate-600 accent-(--accent-main) [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-(--accent-main)"
                     />
                   </div>
                   <div className="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-3 text-sm text-slate-200">
@@ -1975,7 +2166,7 @@ function App() {
                         href="https://soundeffect-lab.info/"
                         target="_blank"
                         rel="noreferrer"
-                        className="text-[11px] font-normal text-slate-400 underline decoration-slate-600 underline-offset-2 hover:text-[#FEFD4A]"
+                        className="text-[11px] font-normal text-slate-400 underline decoration-slate-600 underline-offset-2 hover:text-(--accent-main)"
                       >
                         {t("soundSource")}
                       </a>
@@ -1986,7 +2177,7 @@ function App() {
                     <div className="rounded-lg bg-slate-800 px-3 py-3">
                       <div className="mb-2 flex items-center justify-between text-sm text-slate-200">
                         <span>{t("soundVolume")}</span>
-                        <span className="font-number font-bold text-[#FEFD4A]">
+                        <span className="font-number font-bold text-(--accent-main)">
                           {Math.round(soundVolume * 100)}%
                         </span>
                       </div>
@@ -1997,7 +2188,7 @@ function App() {
                         step="0.05"
                         value={soundVolume}
                         onChange={(event) => setSoundVolume(Number(event.target.value))}
-                        className="h-2 w-full cursor-ew-resize appearance-none rounded-full bg-slate-600 accent-[#FEFD4A] [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-[#FEFD4A]"
+                        className="h-2 w-full cursor-ew-resize appearance-none rounded-full bg-slate-600 accent-(--accent-main) [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-(--accent-main)"
                       />
                     </div>
                   )}
@@ -2011,14 +2202,14 @@ function App() {
                   {t("showWeaponFuriganaPrefix")}
                   <ruby>
                     {t("furiganaKanji")}
-                    <rt className="text-xs font-normal select-none text-[#FEFD4A]">
+                    <rt className="text-xs font-normal select-none text-(--accent-main)">
                       {t("furiganaKanjiReading")}
                     </rt>
                   </ruby>
                   {t("furiganaRemainder")}
                   <ruby>
                     {t("furiganaSecondKanji")}
-                    <rt className="text-xs font-normal select-none text-[#FEFD4A]">
+                    <rt className="text-xs font-normal select-none text-(--accent-main)">
                       {t("furiganaSecondReading")}
                     </rt>
                   </ruby>
@@ -2050,7 +2241,7 @@ function App() {
               <div className="rounded-lg bg-slate-800 px-3 py-3">
                 <div className="mb-2 flex items-center justify-between text-sm text-slate-200">
                   <span>{t("updateCheckInterval")}</span>
-                  <span className="font-number font-bold text-[#FEFD4A]">
+                  <span className="font-number font-bold text-(--accent-main)">
                     {updateCheckInterval === 0
                       ? t("intervalDisabled")
                       : t("intervalHours", { count: updateCheckInterval })}
@@ -2068,7 +2259,7 @@ function App() {
                     localStorage.setItem("spla3-update-check-interval", String(hours));
                     window.electronAPI?.setCheckInterval(hours);
                   }}
-                  className="h-2 w-full cursor-ew-resize appearance-none rounded-full bg-slate-600 accent-[#FEFD4A] [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-[#FEFD4A]"
+                  className="h-2 w-full cursor-ew-resize appearance-none rounded-full bg-slate-600 accent-(--accent-main) [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-(--accent-main)"
                 />
                 <div className="mt-1 flex justify-between text-[10px] text-slate-500">
                   <span>{t("intervalDisabled")}</span>
@@ -2100,7 +2291,7 @@ function App() {
                     setUpdateStatus("checking");
                     window.electronAPI?.checkForUpdates();
                   }}
-                  className="flex items-center gap-1.5 rounded-lg bg-[#6A46FE] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#FEFD4A] hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-lg bg-(--accent-sub) px-3 py-2 text-xs font-bold text-(--accent-sub-foreground) transition hover:bg-(--accent-main) hover:text-(--accent-main-foreground) disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                 >
                   {updateStatus === "checking" ? (
                     <lucideReact.RotateCw className="h-4 w-4 animate-spin" />
@@ -2113,14 +2304,14 @@ function App() {
 
               {/* ダウンロード待機中のアクション */}
               {updateStatus === "available" && (
-                <div className="flex items-center justify-between rounded-lg border border-[#FEFD4A]/40 bg-[#FEFD4A]/10 p-3">
-                  <span className="text-xs font-bold text-[#FEFD4A]">
+                <div className="flex items-center justify-between rounded-lg border border-(--accent-main)/40 bg-(--accent-main)/10 p-3">
+                  <span className="text-xs font-bold text-(--accent-main)">
                     {t("updateAvailable", { version: updateVersion ?? "" })}
                   </span>
                   <button
                     type="button"
                     onClick={() => window.electronAPI?.startDownload()}
-                    className="rounded-lg bg-[#FEFD4A] px-3 py-1.5 text-xs font-black text-slate-900 shadow-md transition hover:bg-yellow-300 cursor-pointer"
+                    className="rounded-lg bg-(--accent-main) px-3 py-1.5 text-xs font-black text-(--accent-main-foreground) shadow-md transition hover:bg-(--accent-main) cursor-pointer"
                   >
                     {t("updateReadyToDownload", {
                       version: updateVersion ?? "",
@@ -2196,7 +2387,7 @@ function App() {
           <button
             type="button"
             onClick={togglePanel}
-            className="hidden lg:flex p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-[#FEFD4A] transition cursor-pointer"
+            className="hidden lg:flex p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-(--accent-main) transition cursor-pointer"
             title={isCollapsed ? t("expandSidebar") : t("collapseSidebar")}
           >
             {isCollapsed ? (
@@ -2206,13 +2397,13 @@ function App() {
             )}
           </button>
           <h1
-            className={`text-xl lg:text-2xl tracking-wider text-[#FEFD4A] select-none ${
+            className={`text-xl lg:text-2xl tracking-wider text-(--accent-main) select-none ${
               language === "ja" ? "font-title-ja" : "font-title-en font-extrabold"
             }`}
           >
             {t("title")}
           </h1>
-          <span className="hidden rounded-full border border-[#6A46FE]/60 bg-[#6A46FE]/20 px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#FEFD4A] font-number select-none lg:inline-flex">
+          <span className="hidden rounded-full border border-(--accent-sub)/60 bg-(--accent-sub)/20 px-2 py-0.5 text-[10px] font-bold tracking-wide text-(--accent-sub-foreground) font-number select-none lg:inline-flex">
             v{packageJson.version}
           </span>
         </div>
@@ -2228,7 +2419,7 @@ function App() {
               title={t("updateReadyToDownload", {
                 version: updateVersion ?? "",
               })}
-              className="flex items-center gap-1.5 rounded-xl border border-[#FEFD4A] bg-[#FEFD4A]/20 px-2.5 py-1.5 text-xs font-bold text-[#FEFD4A] transition hover:bg-[#FEFD4A] hover:text-slate-900 cursor-pointer shadow-sm animate-pulse"
+              className="flex items-center gap-1.5 rounded-xl border border-(--accent-main) bg-(--accent-main)/20 px-2.5 py-1.5 text-xs font-bold text-(--accent-main) transition hover:bg-(--accent-main) hover:text-(--accent-main-foreground) cursor-pointer shadow-sm animate-pulse"
             >
               <lucideReact.Download className="h-4 w-4" />
               <span className="hidden sm:inline">
@@ -2243,8 +2434,10 @@ function App() {
               title={t("downloadingUpdate", { percent: downloadProgress })}
               className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-200 shadow-sm"
             >
-              <lucideReact.RotateCw className="h-4 w-4 animate-spin text-[#FEFD4A]" />
-              <span className="font-number font-bold text-[#FEFD4A]">{downloadProgress}%</span>
+              <lucideReact.RotateCw className="h-4 w-4 animate-spin text-(--accent-main)" />
+              <span className="font-number font-bold text-(--accent-main)">
+                {downloadProgress}%
+              </span>
             </div>
           )}
 
@@ -2282,7 +2475,7 @@ function App() {
               <div className="absolute right-0 top-11 z-50 w-44 rounded-xl border border-slate-700 bg-slate-900 p-1.5 shadow-2xl">
                 <div className="mb-1 flex items-center justify-between border-b border-slate-800 px-3 pb-2 text-[10px] font-bold text-slate-500">
                   <span>{t("version")}</span>
-                  <span className="rounded-full border border-[#6A46FE]/60 bg-[#6A46FE]/20 px-2 py-0.5 text-[#FEFD4A] font-number">
+                  <span className="rounded-full border border-(--accent-sub)/60 bg-(--accent-sub)/20 px-2 py-0.5 text-(--accent-sub-foreground) font-number">
                     v{packageJson.version}
                   </span>
                 </div>
@@ -2292,7 +2485,7 @@ function App() {
                     setIsDetailsOpen(true);
                     setIsOtherMenuOpen(false);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-bold text-slate-300 hover:bg-[#6A46FE] hover:text-white"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-bold text-slate-300 hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground) cursor-pointer"
                 >
                   <lucideReact.Settings2 className="h-4 w-4" />
                   {t("detailsSettings")}
@@ -2301,7 +2494,7 @@ function App() {
                   href="https://github.com/zibasan/spla3-lottery-weapon"
                   target="_blank"
                   rel="noreferrer"
-                  className="block rounded-lg px-3 py-2 text-xs font-bold text-slate-300 hover:bg-[#6A46FE] hover:text-white"
+                  className="block rounded-lg px-3 py-2 text-xs font-bold text-slate-300 hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground)"
                 >
                   {t("repository")}
                 </a>
@@ -2309,7 +2502,7 @@ function App() {
                   href="https://github.com/zibasan/spla3-lottery-weapon/issues/new"
                   target="_blank"
                   rel="noreferrer"
-                  className="block rounded-lg px-3 py-2 text-xs font-bold text-slate-300 hover:bg-[#6A46FE] hover:text-white"
+                  className="block rounded-lg px-3 py-2 text-xs font-bold text-slate-300 hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground)"
                 >
                   {t("bugReport")}
                 </a>
@@ -2321,10 +2514,21 @@ function App() {
                   }
                   target="_blank"
                   rel="noreferrer"
-                  className="block rounded-lg px-3 py-2 text-xs font-bold text-slate-300 hover:bg-[#6A46FE] hover:text-white"
+                  className="block rounded-lg px-3 py-2 text-xs font-bold text-slate-300 hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground)"
                 >
                   {t("openReadme")}
                 </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsReleaseNotesOpen(true);
+                    setIsOtherMenuOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-bold text-slate-300 hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground)"
+                >
+                  <lucideReact.FileText className="h-4 w-4" />
+                  {t("releaseNotes")}
+                </button>
                 <div className="my-1 border-t border-slate-800 pt-1">
                   <span className="block px-3 py-1 text-[10px] font-bold uppercase text-slate-500">
                     {t("languageSettings")}
@@ -2343,11 +2547,11 @@ function App() {
                         localStorage.setItem("spla3-language", value);
                         setIsOtherMenuOpen(false);
                       }}
-                      className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-bold text-slate-300 hover:bg-[#6A46FE] hover:text-white"
+                      className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-bold text-slate-300 hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground)"
                     >
                       <span>{label}</span>
                       {language === value && (
-                        <lucideReact.Check className="h-4 w-4 text-[#FEFD4A]" />
+                        <lucideReact.Check className="h-4 w-4 text-(--accent-main)" />
                       )}
                     </button>
                   ))}
@@ -2396,7 +2600,7 @@ function App() {
                     href="https://github.com/zibasan/spla3-lottery-weapon"
                     target="_blank"
                     rel="noreferrer"
-                    className="block rounded-lg px-3 py-2 text-xs font-bold text-slate-300 transition hover:bg-[#6A46FE] hover:text-white"
+                    className="block rounded-lg px-3 py-2 text-xs font-bold text-slate-300 transition hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground)"
                   >
                     {t("repository")}
                   </a>
@@ -2404,7 +2608,7 @@ function App() {
                     href="https://github.com/zibasan/spla3-lottery-weapon/issues/new"
                     target="_blank"
                     rel="noreferrer"
-                    className="block rounded-lg px-3 py-2 text-xs font-bold text-slate-300 transition hover:bg-[#6A46FE] hover:text-white"
+                    className="block rounded-lg px-3 py-2 text-xs font-bold text-slate-300 transition hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground)"
                   >
                     {t("bugReport")}
                   </a>
@@ -2416,10 +2620,21 @@ function App() {
                     }
                     target="_blank"
                     rel="noreferrer"
-                    className="block rounded-lg px-3 py-2 text-xs font-bold text-slate-300 transition hover:bg-[#6A46FE] hover:text-white"
+                    className="block rounded-lg px-3 py-2 text-xs font-bold text-slate-300 transition hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground)"
                   >
                     {t("openReadme")}
                   </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsReleaseNotesOpen(true);
+                      setIsGithubMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-bold text-slate-300 transition hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground) cursor-pointer"
+                  >
+                    <lucideReact.FileText className="h-4 w-4" />
+                    {t("releaseNotes")}
+                  </button>
                 </div>
               )}
             </div>
@@ -2443,7 +2658,7 @@ function App() {
                 <button
                   type="button"
                   onClick={handleShareLink}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-bold text-slate-300 cursor-pointer transition hover:bg-[#6A46FE] hover:text-white"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-bold text-slate-300 cursor-pointer transition hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground)"
                 >
                   <lucideReact.Share2 className="h-4 w-4" />
                   {t("shareLink")}
@@ -2451,7 +2666,7 @@ function App() {
                 <button
                   type="button"
                   onClick={handleCopyShareLink}
-                  className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-bold cursor-pointer transition hover:bg-[#6A46FE] hover:text-white ${isShareCopied ? "text-emerald-400" : "text-slate-300"}`}
+                  className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-bold cursor-pointer transition hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground) ${isShareCopied ? "text-emerald-400" : "text-slate-300"}`}
                 >
                   <lucideReact.Copy className="h-4 w-4" />
                   {isShareCopied ? t("copied") : t("copyShareLink")}
@@ -2495,10 +2710,12 @@ function App() {
                       localStorage.setItem("spla3-language", value);
                       setIsLanguageMenuOpen(false);
                     }}
-                    className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-bold text-slate-300 transition hover:bg-[#6A46FE] hover:text-white cursor-pointer"
+                    className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-bold text-slate-300 transition hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground) cursor-pointer"
                   >
                     {label}
-                    {language === value && <lucideReact.Check className="h-4 w-4 text-[#FEFD4A]" />}
+                    {language === value && (
+                      <lucideReact.Check className="h-4 w-4 text-(--accent-main)" />
+                    )}
                   </button>
                 ))}
               </div>
@@ -2509,7 +2726,7 @@ function App() {
             onClick={handleDownloadImage}
             disabled={results.length === 0 || isImageSaving}
             title={t("saveImageDesc")}
-            className="flex items-center rounded-xl border border-slate-700 bg-[#6A46FE] p-2 text-white transition hover:bg-[#6A46FE] disabled:cursor-not-allowed disabled:opacity-40 font-button lg:hidden"
+            className="flex items-center rounded-xl border border-slate-700 bg-(--accent-sub) p-2 text-(--accent-sub-foreground) transition hover:bg-(--accent-sub) disabled:cursor-not-allowed disabled:opacity-40 font-button lg:hidden"
           >
             <lucideReact.ImageDown className="h-5 w-5" />
             <span className="sr-only">画像保存</span>
@@ -2524,7 +2741,7 @@ function App() {
             >
               <lucideReact.History className="h-5 w-5" />
               {history.length > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FEFD4A] px-1 text-[10px] font-black text-slate-900">
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-(--accent-main) px-1 text-[10px] font-black text-(--accent-main-foreground)">
                   {history.length}
                 </span>
               )}
@@ -2578,7 +2795,7 @@ function App() {
                     type="button"
                     onClick={handleDraw}
                     disabled={isResultLocked || (!isRolling && isShortage)}
-                    className={`min-w-0 flex-1 ${isRolling ? "bg-[#6A46FE] text-white hover:bg-[#6A46FE]" : "bg-[#FEFD4A] text-slate-900 hover:bg-[#FEFD4A]"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button rounded-2xl shadow-lg transition duration-150 cursor-pointer ${isResultLocked ? "py-3 text-base" : "py-4 text-lg"}`}
+                    className={`min-w-0 flex-1 ${isRolling ? "bg-(--accent-sub) text-(--accent-sub-foreground) hover:bg-(--accent-sub)" : "bg-(--accent-main) text-(--accent-main-foreground) hover:bg-(--accent-main)"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button rounded-2xl shadow-lg transition duration-150 cursor-pointer ${isResultLocked ? "py-3 text-base" : "py-4 text-lg"}`}
                   >
                     {isRolling
                       ? t("skipAnimation")
@@ -2596,7 +2813,7 @@ function App() {
           </Panel>
 
           {/* スプリッター（リサイザーハンドル） */}
-          <Separator className="w-2 bg-slate-950/40 hover:bg-[#FEFD4A]/80 active:bg-[#FEFD4A] transition-colors cursor-col-resize relative flex items-center justify-center group shrink-0">
+          <Separator className="w-2 bg-slate-950/40 hover:bg-(--accent-main)/80 active:bg-(--accent-main) transition-colors cursor-col-resize relative flex items-center justify-center group shrink-0">
             <div className="w-0.5 h-8 bg-slate-600 group-hover:bg-slate-900 rounded-full transition-colors" />
           </Separator>
 
@@ -2664,7 +2881,7 @@ function App() {
                 type="button"
                 onClick={handleDraw}
                 disabled={isResultLocked || (!isRolling && isShortage)}
-                className={`min-w-0 flex-1 ${isRolling ? "bg-[#6A46FE] text-white hover:bg-[#6A46FE]" : "bg-[#FEFD4A] text-slate-900 hover:bg-[#FEFD4A]"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button text-lg py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer`}
+                className={`min-w-0 flex-1 ${isRolling ? "bg-(--accent-sub) text-(--accent-sub-foreground) hover:bg-(--accent-sub)" : "bg-(--accent-main) text-(--accent-main-foreground) hover:bg-(--accent-main)"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button text-lg py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer`}
               >
                 {isRolling ? (
                   <>
@@ -2688,10 +2905,10 @@ function App() {
               {/* 抽選ボタンdisabled時の「設定を確認してね」吹き出し */}
               {isShortage && !isResultLocked && (
                 <div className="absolute -top-12 left-4 z-30 animate-bounce pointer-events-none">
-                  <div className="relative bg-[#FEFD4A] text-slate-900 text-xs font-bold font-button px-3 py-1.5 rounded-xl shadow-lg flex items-center gap-1">
+                  <div className="relative bg-(--accent-main) text-(--accent-main-foreground) text-xs font-bold font-button px-3 py-1.5 rounded-xl shadow-lg flex items-center gap-1">
                     <span>{t("checkSettings")}</span>
                     {/* 吹き出しの三角 */}
-                    <div className="absolute -bottom-1 left-6 w-2.5 h-2.5 bg-[#FEFD4A] rotate-45" />
+                    <div className="absolute -bottom-1 left-6 w-2.5 h-2.5 bg-(--accent-main) rotate-45" />
                   </div>
                 </div>
               )}
@@ -2701,14 +2918,14 @@ function App() {
                 onClick={() => setIsSheetOpen(true)}
                 className="flex-1 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] border border-slate-700 text-white font-bold font-button text-base py-3.5 rounded-2xl transition cursor-pointer flex items-center justify-center gap-2 shadow-md"
               >
-                <lucideReact.SlidersHorizontal className="w-5 h-5 text-[#FEFD4A]" />
+                <lucideReact.SlidersHorizontal className="w-5 h-5 text-(--accent-main)" />
                 {t("settings")}
               </button>
               <button
                 type="button"
                 onClick={handleDraw}
                 disabled={isResultLocked || (!isRolling && isShortage)}
-                className={`min-w-0 ${isResultLocked ? "flex-[1.2] px-1 py-3 text-xs leading-tight" : "flex-[1.5] py-3.5 text-base"} ${isRolling ? "bg-[#6A46FE] text-white hover:bg-[#6A46FE]" : "bg-[#FEFD4A] text-slate-900 hover:bg-[#FEFD4A]"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button rounded-2xl shadow-lg transition duration-150 cursor-pointer flex items-center justify-center gap-2`}
+                className={`min-w-0 ${isResultLocked ? "flex-[1.2] px-1 py-3 text-xs leading-tight" : "flex-[1.5] py-3.5 text-base"} ${isRolling ? "bg-(--accent-sub) text-(--accent-sub-foreground) hover:bg-(--accent-sub)" : "bg-(--accent-main) text-(--accent-main-foreground) hover:bg-(--accent-main)"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button rounded-2xl shadow-lg transition duration-150 cursor-pointer flex items-center justify-center gap-2`}
               >
                 {isRolling ? (
                   <lucideReact.FastForward className="h-5 w-5 shrink-0" />
@@ -2774,7 +2991,7 @@ function App() {
                     handleDraw();
                   }}
                   disabled={isResultLocked || (!isRolling && isShortage)}
-                  className={`w-full ${isRolling ? "bg-[#6A46FE] text-white hover:bg-[#6A46FE]" : "bg-[#FEFD4A] text-slate-900 hover:bg-[#FEFD4A]"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button text-base py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer`}
+                  className={`w-full ${isRolling ? "bg-(--accent-sub) text-(--accent-sub-foreground) hover:bg-(--accent-sub)" : "bg-(--accent-main) text-(--accent-main-foreground) hover:bg-(--accent-main)"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button text-base py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer`}
                 >
                   {isRolling
                     ? t("skipAnimation")
@@ -2863,7 +3080,7 @@ function App() {
                 setShareImportDone(false);
               }}
               placeholder={t("shareLinkPlaceholder")}
-              className={`w-full resize-none h-37.75 break-all rounded-lg border bg-slate-800 px-3 py-2.5 font-number text-sm text-white placeholder:font-sans placeholder:text-slate-500 focus:outline-none ${shareImportError ? "share-link-shake border-red-400 focus:border-red-400" : "border-slate-600 focus:border-[#FEFD4A]"}`}
+              className={`w-full resize-none h-37.75 break-all rounded-lg border bg-slate-800 px-3 py-2.5 font-number text-sm text-white placeholder:font-sans placeholder:text-slate-500 focus:outline-none ${shareImportError ? "share-link-shake border-red-400 focus:border-red-400" : "border-slate-600 focus:border-(--accent-main)"}`}
             />
             <div className="mt-2 flex items-center justify-between gap-3">
               {shareImportPasteError ? (
@@ -2876,7 +3093,7 @@ function App() {
               <button
                 type="button"
                 onClick={() => void pasteShareLink()}
-                className="flex shrink-0 items-center cursor-pointer gap-1.5 rounded-lg bg-slate-700/60 px-3.5 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-[#FEFD4A] hover:text-slate-900"
+                className="flex shrink-0 items-center cursor-pointer gap-1.5 rounded-lg bg-slate-700/60 px-3.5 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-(--accent-main) hover:text-(--accent-main-foreground)"
               >
                 <lucideReact.ClipboardPaste className="h-4 w-4" />
                 {t("paste")}
@@ -2903,7 +3120,7 @@ function App() {
               <button
                 type="submit"
                 disabled={!shareImportText.trim()}
-                className="rounded-lg cursor-pointer bg-[#FEFD4A] px-6 py-2 text-sm font-bold disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-900 transition hover:bg-yellow-300 disabled:opacity-50"
+                className="rounded-lg cursor-pointer bg-(--accent-main) px-6 py-2 text-sm font-bold disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed text-(--accent-main-foreground) transition hover:bg-(--accent-main) disabled:opacity-50"
               >
                 {t("load")}
               </button>
@@ -2943,7 +3160,9 @@ function App() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl border border-slate-700 bg-slate-800/70 p-3">
                   <p className="text-xs font-bold text-slate-400">{t("drawRule")}</p>
-                  <p className="mt-1 font-bold text-[#FEFD4A]">{t(shareImportPreview.rule)}</p>
+                  <p className="mt-1 font-bold text-(--accent-main)">
+                    {t(shareImportPreview.rule)}
+                  </p>
                 </div>
                 <div className="rounded-xl border border-slate-700 bg-slate-800/70 p-3">
                   <p className="text-xs font-bold text-slate-400">{t("allowDuplicates")}</p>
@@ -3008,7 +3227,7 @@ function App() {
               <button
                 type="button"
                 onClick={applyShareImportPreview}
-                className="cursor-pointer rounded-lg bg-[#FEFD4A] px-4 py-2 text-sm font-bold text-slate-900 transition hover:bg-yellow-300"
+                className="cursor-pointer rounded-lg bg-(--accent-main) px-4 py-2 text-sm font-bold text-(--accent-main-foreground) transition hover:bg-(--accent-main)"
               >
                 {t("applyShareImport")}
               </button>
@@ -3017,6 +3236,68 @@ function App() {
         </div>
       )}
 
+      {isReleaseNotesOpen && (
+        <div className="fixed inset-0 z-80 flex items-end justify-center bg-black/70 backdrop-blur-sm lg:items-center lg:p-8 animate-in fade-in duration-150">
+          <button
+            type="button"
+            aria-label={t("closeMenu")}
+            className="absolute inset-0 cursor-pointer"
+            onClick={() => setIsReleaseNotesOpen(false)}
+          />
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="release-notes-title"
+            className="relative z-10 flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl border border-slate-700 bg-slate-900 shadow-2xl animate-in slide-in-from-bottom duration-200 lg:rounded-3xl lg:zoom-in-95"
+          >
+            <header className="flex shrink-0 items-center justify-between border-b border-slate-800 px-5 py-4">
+              <div>
+                <h2 id="release-notes-title" className="font-bold text-white">
+                  {t("releaseNotes")}
+                </h2>
+                <p className="mt-1 text-xs text-slate-400">{t("releaseNotesDescription")}</p>
+              </div>
+              <button
+                type="button"
+                aria-label={t("closeMenu")}
+                onClick={() => setIsReleaseNotesOpen(false)}
+                className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-white cursor-pointer"
+              >
+                <lucideReact.X className="h-6 w-6" />
+              </button>
+            </header>
+            <div className="flex min-h-0 flex-1">
+              <aside className="w-32 shrink-0 overflow-y-auto border-r border-slate-800 p-2 custom-scrollbar sm:w-40 sm:p-3">
+                <h3 className="mb-2 px-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                  {t("releaseVersions")}
+                </h3>
+                <nav className="space-y-1">
+                  {changelogVersions.map((version) => (
+                    <button
+                      key={version}
+                      type="button"
+                      onClick={() => {
+                        setActiveReleaseVersion(version);
+                        document
+                          .getElementById(
+                            `release-version-${version.replace(/[^a-zA-Z0-9.-]/g, "-")}`,
+                          )
+                          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      }}
+                      className={`w-full rounded-lg px-2 py-2 text-left text-xs font-bold transition cursor-pointer font-number ${activeReleaseVersion === version ? "bg-(--accent-sub) text-(--accent-sub-foreground)" : "text-slate-400 hover:bg-slate-800 hover:text-white"}`}
+                    >
+                      {version}
+                    </button>
+                  ))}
+                </nav>
+              </aside>
+              <article className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 custom-scrollbar font-changelog sm:p-5">
+                {renderChangelog()}
+              </article>
+            </div>
+          </section>
+        </div>
+      )}
       {isDetailsOpen && (
         <div className="fixed inset-0 z-70 flex items-end justify-center lg:items-center lg:p-8 animate-in fade-in duration-150">
           <button
@@ -3039,6 +3320,7 @@ function App() {
                         | "players"
                         | "templates"
                         | "animation"
+                        | "appearance"
                         | "updates",
                     )
                   }
@@ -3047,6 +3329,7 @@ function App() {
                   <option value="excluded">{t("excludedWeapons")}</option>
                   <option value="players">{t("playerLists")}</option>
                   <option value="templates">{t("templates")}</option>
+                  <option value="appearance">{t("accentColors")}</option>
                   <option value="animation">{t("lotterySettings")}</option>
                   {isElectron && <option value="updates">{t("appUpdates")}</option>}
                 </select>
