@@ -1536,7 +1536,7 @@ function App() {
         <div className="mb-3 flex items-center justify-between gap-3">
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-sm font-bold text-slate-300 select-none">
             <span>{t("categoryFilter")}</span>
-            <span className="whitespace-nowrap text-xs text-(--accent-main) bg-(--accent-main)/10 py-0.5 rounded-full font-bold">
+            <span className="whitespace-nowrap rounded-full bg-(--accent-main)/10 px-2 py-0.5 text-xs font-bold text-(--accent-main)">
               {t("weaponCandiateAmount", { count: availableWeaponCount })}
             </span>
           </span>
@@ -3446,9 +3446,11 @@ function App() {
               <div className="flex min-w-0 items-center gap-2">
                 <div className="min-w-0">
                   <h2 id="release-notes-title" className="truncate font-bold text-white">
-                  {t("releaseNotes")}
+                    {t("releaseNotes")}
                   </h2>
-                  <p className="mt-1 hidden text-xs text-slate-400 sm:block">{t("releaseNotesDescription")}</p>
+                  <p className="mt-1 hidden text-xs text-slate-400 sm:block">
+                    {t("releaseNotesDescription")}
+                  </p>
                 </div>
                 <select
                   aria-label={t("releaseVersions")}
@@ -3463,7 +3465,9 @@ function App() {
                   className="w-24 shrink-0 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-xs font-bold text-slate-200 outline-none cursor-pointer lg:hidden"
                 >
                   {changelogVersions.map((version) => (
-                    <option key={version} value={version}>{version}</option>
+                    <option key={version} value={version}>
+                      {version}
+                    </option>
                   ))}
                 </select>
               </div>
