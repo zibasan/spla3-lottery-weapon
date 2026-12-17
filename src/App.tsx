@@ -90,6 +90,7 @@ function App() {
   const [animationDuration, setAnimationDuration] = useState(1200);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [soundVolume, setSoundVolume] = useState(0.7);
+  const [showWeaponFurigana, setShowWeaponFurigana] = useState(true);
   const [persistPlayers, setPersistPlayers] = useState(false);
   const [isRolling, setIsRolling] = useState(false);
   const [isResultLocked, setIsResultLocked] = useState(false);
@@ -242,6 +243,7 @@ function App() {
           animationDuration: number;
           soundEnabled: boolean;
           soundVolume: number;
+          showWeaponFurigana: boolean;
           detailSection: "excluded" | "players" | "templates" | "animation";
           persistPlayers: boolean;
           savedPlayers: Player[];
@@ -252,6 +254,7 @@ function App() {
         setAnimationDuration(settings.animationDuration ?? 1200);
         setSoundEnabled(settings.soundEnabled ?? false);
         setSoundVolume(settings.soundVolume ?? 0.7);
+        setShowWeaponFurigana(settings.showWeaponFurigana ?? true);
         setDetailSection(settings.detailSection ?? "excluded");
         setPersistPlayers(settings.persistPlayers ?? false);
         if (
@@ -348,6 +351,7 @@ function App() {
           animationDuration,
           soundEnabled,
           soundVolume,
+          showWeaponFurigana,
           detailSection,
           persistPlayers,
           savedPlayers: persistPlayers ? players : undefined,
@@ -362,6 +366,7 @@ function App() {
     animationDuration,
     soundEnabled,
     soundVolume,
+    showWeaponFurigana,
     detailSection,
     persistPlayers,
     players,
@@ -993,7 +998,7 @@ function App() {
       );
     }
 
-    if (!weapon.ruby) {
+    if (!weapon.ruby || !showWeaponFurigana) {
       return <span className={`inline-block ${muted ? "text-slate-500" : ""}`}>{weapon.name}</span>;
     }
 
@@ -1572,7 +1577,7 @@ function App() {
           ["excluded", t("excludedWeapons")],
           ["players", t("playerLists")],
           ["templates", t("playerTemplates")],
-          ["animation", t("lotteryAnimation")],
+          ["animation", t("lotterySettings")],
           ...(isElectron && !isPortable ? [["updates", t("appUpdates")]] : []),
         ].map(([value, label]) => (
           <button
@@ -1760,71 +1765,91 @@ function App() {
           </div>
         </section>
         <section className={detailSection === "animation" ? "" : "hidden"}>
-          <h3 className="mb-2 font-bold text-white">{t("lotteryAnimation")}</h3>
-          <div className="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-3 text-sm text-slate-200">
-            <span>{t("enableAnimation")}</span>
-            <DetailToggle checked={animationEnabled} onChange={setAnimationEnabled} />
-          </div>
-          <div className="mt-2 flex items-center justify-between rounded-lg bg-slate-800 px-3 py-3 text-sm text-slate-200">
-            <span
-              className={`flex items-center gap-2 ${!animationEnabled ? "text-slate-500" : "text-slate-200"}`}
-            >
-              <span>{t("enableLotterySound")}</span>
-              <a
-                href="https://soundeffect-lab.info/"
-                target="_blank"
-                rel="noreferrer"
-                className="text-[11px] font-normal text-slate-400 underline decoration-slate-600 underline-offset-2 hover:text-[#FEFD4A]"
-              >
-                {t("soundSource")}
-              </a>
-            </span>
-            <DetailToggle
-              checked={soundEnabled}
-              onChange={setSoundEnabled}
-              disabled={!animationEnabled}
-            />
-          </div>
-          {soundEnabled && (
-            <div className="mt-2 rounded-lg bg-slate-800 px-3 py-3">
-              <div className="mb-2 flex items-center justify-between text-sm text-slate-200">
-                <span>{t("soundVolume")}</span>
-                <span className="font-number font-bold text-[#FEFD4A]">
-                  {Math.round(soundVolume * 100)}%
-                </span>
+          <div className="space-y-5">
+            <section>
+              <h3 className="mb-2 font-bold text-white">{t("lotteryAnimation")}</h3>
+              <div className="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-3 text-sm text-slate-200">
+                <span>{t("enableAnimation")}</span>
+                <DetailToggle checked={animationEnabled} onChange={setAnimationEnabled} />
               </div>
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.05"
-                value={soundVolume}
-                onChange={(event) => setSoundVolume(Number(event.target.value))}
-                className="h-2 w-full cursor-ew-resize appearance-none rounded-full bg-slate-600 accent-[#FEFD4A] [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-[#FEFD4A]"
-              />
-            </div>
-          )}
-          <div className="mt-2 rounded-lg bg-slate-800 px-3 py-3">
-            <div className="mb-2 flex items-center justify-between text-sm text-slate-200">
-              <span className={!animationEnabled ? "text-slate-500" : "text-slate-200"}>
-                {t("animationDuration")}
-              </span>
-              <span
-                className={`font-number font-bold ${animationEnabled ? "text-[#FEFD4A]" : "text-slate-500"}`}
-              >
-                {(animationDuration / 1000).toFixed(1)}s
-              </span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="3000"
-              step="100"
-              value={animationDuration}
-              disabled={!animationEnabled}
-              onChange={(event) => setAnimationDuration(Number(event.target.value))}
-              className="h-2 w-full cursor-ew-resize appearance-none rounded-full bg-slate-600 accent-[#FEFD4A] disabled:cursor-not-allowed disabled:opacity-40 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-[#FEFD4A]"
-            />
+              {animationEnabled && (
+                <div className="mt-2 space-y-2">
+                  <div className="rounded-lg bg-slate-800 px-3 py-3">
+                    <div className="mb-2 flex items-center justify-between text-sm text-slate-200">
+                      <span>{t("animationDuration")}</span>
+                      <span className="font-number font-bold text-[#FEFD4A]">
+                        {(animationDuration / 1000).toFixed(1)}s
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="3000"
+                      step="100"
+                      value={animationDuration}
+                      onChange={(event) => setAnimationDuration(Number(event.target.value))}
+                      className="h-2 w-full cursor-ew-resize appearance-none rounded-full bg-slate-600 accent-[#FEFD4A] [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-[#FEFD4A]"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-3 text-sm text-slate-200">
+                    <span className="flex items-center gap-2">
+                      <span>{t("enableLotterySound")}</span>
+                      <a
+                        href="https://soundeffect-lab.info/"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[11px] font-normal text-slate-400 underline decoration-slate-600 underline-offset-2 hover:text-[#FEFD4A]"
+                      >
+                        {t("soundSource")}
+                      </a>
+                    </span>
+                    <DetailToggle checked={soundEnabled} onChange={setSoundEnabled} />
+                  </div>
+                  {soundEnabled && (
+                    <div className="rounded-lg bg-slate-800 px-3 py-3">
+                      <div className="mb-2 flex items-center justify-between text-sm text-slate-200">
+                        <span>{t("soundVolume")}</span>
+                        <span className="font-number font-bold text-[#FEFD4A]">
+                          {Math.round(soundVolume * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value={soundVolume}
+                        onChange={(event) => setSoundVolume(Number(event.target.value))}
+                        className="h-2 w-full cursor-ew-resize appearance-none rounded-full bg-slate-600 accent-[#FEFD4A] [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:bg-[#FEFD4A]"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+            <section className="border-t border-slate-700 pt-4">
+              <h3 className="mb-2 font-bold text-white">{t("lotteryResults")}</h3>
+              <div className="flex items-center justify-between gap-4 rounded-lg bg-slate-800 px-3 py-3 text-sm text-slate-200">
+                <span>
+                  {t("showWeaponFuriganaPrefix")}
+                  <ruby>
+                    {t("furiganaKanji")}
+                    <rt className="text-xs font-normal select-none text-[#FEFD4A]">
+                      {t("furiganaKanjiReading")}
+                    </rt>
+                  </ruby>
+                  {t("furiganaRemainder")}
+                  <ruby>
+                    {t("furiganaSecondKanji")}
+                    <rt className="text-xs font-normal select-none text-[#FEFD4A]">
+                      {t("furiganaSecondReading")}
+                    </rt>
+                  </ruby>
+                  {t("showWeaponFuriganaSuffix")}
+                </span>
+                <DetailToggle checked={showWeaponFurigana} onChange={setShowWeaponFurigana} />
+              </div>
+            </section>
           </div>
         </section>
         {isElectron && (
@@ -2831,7 +2856,7 @@ function App() {
                   <option value="excluded">{t("excludedWeapons")}</option>
                   <option value="players">{t("playerLists")}</option>
                   <option value="templates">{t("playerTemplates")}</option>
-                  <option value="animation">{t("lotteryAnimation")}</option>
+                  <option value="animation">{t("lotterySettings")}</option>
                   {isElectron && <option value="updates">{t("appUpdates")}</option>}
                 </select>
               </div>
