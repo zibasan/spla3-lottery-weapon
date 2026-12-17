@@ -920,7 +920,9 @@ function App() {
             {isCopied ? (
               <>
                 <lucideReact.Check className="result-action-icon h-3.5 w-3.5 text-emerald-400" />
-                <span className={`text-emerald-500 ${language === "ja" ? "font-app-ja" : "font-app-en"}`}>
+                <span
+                  className={`text-emerald-500 ${language === "ja" ? "font-app-ja" : "font-app-en"}`}
+                >
                   {t("copied")}
                 </span>
               </>
@@ -956,7 +958,11 @@ function App() {
           title={t("postDesc")}
           className="result-action-button result-action-post rounded-lg bg-slate-800 px-3 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white active:scale-95 font-button cursor-pointer"
         >
-          <svg aria-hidden="true" className="result-action-icon h-3 w-3 fill-current" viewBox="0 0 24 24">
+          <svg
+            aria-hidden="true"
+            className="result-action-icon h-3 w-3 fill-current"
+            viewBox="0 0 24 24"
+          >
             <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
           </svg>
           <span>{t("post")}</span>
@@ -1683,10 +1689,12 @@ function App() {
           <h3 className="mb-1 font-bold text-white">{t("templates")}</h3>
           <p className="mb-4 text-sm text-slate-400">{t("templatesDescription")}</p>
           <div className="mb-3 flex gap-2 rounded-xl bg-slate-800 p-1">
-            {([
-              ["players", t("playerTemplates")],
-              ["lottery", t("lotteryTemplates")],
-            ] as const).map(([kind, label]) => (
+            {(
+              [
+                ["players", t("playerTemplates")],
+                ["lottery", t("lotteryTemplates")],
+              ] as const
+            ).map(([kind, label]) => (
               <button
                 key={kind}
                 type="button"
@@ -1713,21 +1721,36 @@ function App() {
                 if (templateKind === "players") {
                   const name = templateName.trim() || `${t("template")} ${templates.length + 1}`;
                   setTemplates((prev) =>
-                    [...prev, { id: crypto.randomUUID(), name, players: players.map((player) => ({ ...player })) }].slice(-10),
+                    [
+                      ...prev,
+                      {
+                        id: crypto.randomUUID(),
+                        name,
+                        players: players.map((player) => ({ ...player })),
+                      },
+                    ].slice(-10),
                   );
                 } else {
-                  const name = templateName.trim() || `${t("template")} ${lotteryTemplates.length + 1}`;
+                  const name =
+                    templateName.trim() || `${t("template")} ${lotteryTemplates.length + 1}`;
                   setLotteryTemplates((prev) =>
-                    [...prev, {
-                      id: crypto.randomUUID(), name,
-                      categories: [...selectedCategories], subspecies: [...selectedSubspecies],
-                      allowDuplicates, rule: lotteryRule,
-                    }].slice(-10),
+                    [
+                      ...prev,
+                      {
+                        id: crypto.randomUUID(),
+                        name,
+                        categories: [...selectedCategories],
+                        subspecies: [...selectedSubspecies],
+                        allowDuplicates,
+                        rule: lotteryRule,
+                      },
+                    ].slice(-10),
                   );
                 }
                 setTemplateName("");
               }}
               className="rounded-lg bg-[#6A46FE] px-3 py-2 text-xs font-bold text-white transition cursor-pointer hover:bg-[#fefd4a] hover:text-slate-800"
+              title="保存"
             >
               <lucideReact.Save className="h-5 w-5" strokeWidth={2} />
             </button>
@@ -1739,14 +1762,81 @@ function App() {
               templates.map((template) => {
                 const expanded = expandedTemplateIds.includes(template.id);
                 return (
-                  <div key={template.id} className="rounded-xl border border-slate-700 bg-slate-800/70 p-2">
+                  <div
+                    key={template.id}
+                    className="rounded-xl border border-slate-700 bg-slate-800/70 p-2"
+                  >
                     <div className="flex items-center gap-1">
-                      <button type="button" onClick={() => { setPlayers(template.players.map((player) => ({ ...player }))); setIsDetailsOpen(false); }} className="min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-left text-sm font-bold text-slate-200 cursor-pointer transition hover:bg-slate-700 hover:text-[#FEFD4A]">{template.name}</button>
-                      <button type="button" title={t("showTemplatePlayers")} onClick={() => setExpandedTemplateIds((prev) => expanded ? prev.filter((id) => id !== template.id) : [...prev, template.id])} className="rounded-lg p-2 transition text-slate-300 hover:bg-slate-700 hover:text-white cursor-pointer"><lucideReact.ChevronDown className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`} /></button>
-                      <button type="button" title={t("renameTemplate")} onClick={() => { const nextName = window.prompt(t("templateNamePlaceholder"), template.name)?.trim(); if (nextName) setTemplates((prev) => prev.map((item) => item.id === template.id ? { ...item, name: nextName } : item)); }} className="rounded-lg p-2 transition text-slate-300 hover:bg-slate-700 hover:text-white cursor-pointer"><lucideReact.Pencil className="h-4 w-4" /></button>
-                      <button type="button" title={t("deleteTemplate")} onClick={() => setTemplates((prev) => prev.filter((item) => item.id !== template.id))} className="rounded-lg p-2 transition text-slate-300 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"><lucideReact.Trash2 className="h-4 w-4" /></button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPlayers(template.players.map((player) => ({ ...player })));
+                          setIsDetailsOpen(false);
+                        }}
+                        className="min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-left text-sm font-bold text-slate-200 cursor-pointer transition hover:bg-slate-700 hover:text-[#FEFD4A]"
+                      >
+                        {template.name}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t("showTemplatePlayers")}
+                        title={t("showTemplatePlayers")}
+                        onClick={() =>
+                          setExpandedTemplateIds((prev) =>
+                            expanded
+                              ? prev.filter((id) => id !== template.id)
+                              : [...prev, template.id],
+                          )
+                        }
+                        className="rounded-lg p-2 transition text-slate-300 hover:bg-slate-700 hover:text-white cursor-pointer"
+                      >
+                        <lucideReact.ChevronDown
+                          className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t("renameTemplate")}
+                        title={t("renameTemplate")}
+                        onClick={() => {
+                          const nextName = window
+                            .prompt(t("templateNamePlaceholder"), template.name)
+                            ?.trim();
+                          if (nextName)
+                            setTemplates((prev) =>
+                              prev.map((item) =>
+                                item.id === template.id ? { ...item, name: nextName } : item,
+                              ),
+                            );
+                        }}
+                        className="rounded-lg p-2 transition text-slate-300 hover:bg-slate-700 hover:text-white cursor-pointer"
+                      >
+                        <lucideReact.Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t("deleteTemplate")}
+                        title={t("deleteTemplate")}
+                        onClick={() =>
+                          setTemplates((prev) => prev.filter((item) => item.id !== template.id))
+                        }
+                        className="rounded-lg p-2 transition text-slate-300 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
+                      >
+                        <lucideReact.Trash2 className="h-4 w-4" />
+                      </button>
                     </div>
-                    {expanded && <div className="mt-2 grid grid-cols-2 gap-2">{template.players.map((player) => <div key={player.id} className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-3 text-sm font-bold text-white shadow-inner">{player.name}</div>)}</div>}
+                    {expanded && (
+                      <div className="mt-2 grid grid-cols-2 gap-2">
+                        {template.players.map((player) => (
+                          <div
+                            key={player.id}
+                            className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-3 text-sm font-bold text-white shadow-inner"
+                          >
+                            {player.name}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })
@@ -1774,6 +1864,7 @@ function App() {
                       </button>
                       <button
                         type="button"
+                        aria-label={t("showTemplateSettings")}
                         title={t("showTemplateSettings")}
                         onClick={() =>
                           setExpandedTemplateIds((prev) =>
@@ -1790,6 +1881,7 @@ function App() {
                       </button>
                       <button
                         type="button"
+                        aria-label={t("renameTemplate")}
                         title={t("renameTemplate")}
                         onClick={() => {
                           const nextName = window
@@ -1808,9 +1900,12 @@ function App() {
                       </button>
                       <button
                         type="button"
+                        aria-label={t("deleteTemplate")}
                         title={t("deleteTemplate")}
                         onClick={() =>
-                          setLotteryTemplates((prev) => prev.filter((item) => item.id !== template.id))
+                          setLotteryTemplates((prev) =>
+                            prev.filter((item) => item.id !== template.id),
+                          )
                         }
                         className="rounded-lg p-2 transition text-slate-300 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
                       >
@@ -1819,10 +1914,25 @@ function App() {
                     </div>
                     {expanded && (
                       <div className="mt-2 flex flex-wrap gap-2">
-                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">{t("drawRule")}: {t(template.rule)}</div>
-                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">{t("allowDuplicates")}: {t(template.allowDuplicates ? "duplicateOn" : "duplicateOff")}</div>
-                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">{t("categoryFilter")}: {template.categories.map((category) => t(`weaponCategories.${category}`)).join(", ")}</div>
-                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">{t("subspeciesFilter")}: {template.subspecies.map((subspecies) => t(`subspeciesCategories.${subspecies}`)).join(", ")}</div>
+                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">
+                          {t("drawRule")}: {t(template.rule)}
+                        </div>
+                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">
+                          {t("allowDuplicates")}:{" "}
+                          {t(template.allowDuplicates ? "duplicateOn" : "duplicateOff")}
+                        </div>
+                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">
+                          {t("categoryFilter")}:{" "}
+                          {template.categories
+                            .map((category) => t(`weaponCategories.${category}`))
+                            .join(", ")}
+                        </div>
+                        <div className="rounded-xl border border-[#6A46FE]/50 bg-[#26105f] px-3 py-2 text-sm font-bold text-white">
+                          {t("subspeciesFilter")}:{" "}
+                          {template.subspecies
+                            .map((subspecies) => t(`subspeciesCategories.${subspecies}`))
+                            .join(", ")}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -2409,7 +2519,8 @@ function App() {
               type="button"
               ref={historyButtonRef}
               onClick={() => setIsHistoryOpen((open) => !open)}
-              className="relative rounded-xl border border-slate-700 bg-slate-800 p-2 text-slate-300 transition hover:border-[#6A46FE] hover:text-white font-button cursor-pointer"
+              title={t("history")}
+              className="relative rounded-xl border border-slate-700 bg-slate-800 p-2 text-slate-300 transition hover:bg-slate-700 hover:text-white font-button cursor-pointer"
             >
               <lucideReact.History className="h-5 w-5" />
               {history.length > 0 && (
@@ -2555,15 +2666,20 @@ function App() {
                 disabled={isResultLocked || (!isRolling && isShortage)}
                 className={`min-w-0 flex-1 ${isRolling ? "bg-[#6A46FE] text-white hover:bg-[#6A46FE]" : "bg-[#FEFD4A] text-slate-900 hover:bg-[#FEFD4A]"} disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed active:scale-[0.98] font-black font-button text-lg py-3.5 rounded-2xl shadow-lg transition duration-150 cursor-pointer`}
               >
-                {isRolling
-                  ? <><lucideReact.FastForward className="mr-2 inline h-5 w-5" />{t("skipAnimation")}</>
-                  : isResultLocked
-                    ? t("resultLocked")
-                    : availableWeaponCount === 0
-                      ? `${t("noWeapon")} (${availableWeaponCount}${language === "ja" ? "ブキ" : " weapons"})`
-                      : isShortage
-                        ? `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
-                        : `${t("draw", { count: players.length })}`}
+                {isRolling ? (
+                  <>
+                    <lucideReact.FastForward className="mr-2 inline h-5 w-5" />
+                    {t("skipAnimation")}
+                  </>
+                ) : isResultLocked ? (
+                  t("resultLocked")
+                ) : availableWeaponCount === 0 ? (
+                  `${t("noWeapon")} (${availableWeaponCount}${language === "ja" ? "ブキ" : " weapons"})`
+                ) : isShortage ? (
+                  `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
+                ) : (
+                  `${t("draw", { count: players.length })}`
+                )}
               </button>
             </div>
           ) : (
@@ -2600,7 +2716,11 @@ function App() {
                   !isResultLocked && <lucideReact.RotateCcw className="h-5 w-5 shrink-0" />
                 )}
                 <span className="min-w-0 text-center">
-                  {isRolling ? t("skipAnimation") : isResultLocked ? t("resultLocked") : t("drawShort")}
+                  {isRolling
+                    ? t("skipAnimation")
+                    : isResultLocked
+                      ? t("resultLocked")
+                      : t("drawShort")}
                 </span>
               </button>
               {renderResultLockButton("mobile")}
