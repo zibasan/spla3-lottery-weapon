@@ -33,6 +33,28 @@ function App() {
     weapon: LotteryWeapon | null;
   }
 
+  type ToastMessage =
+    | "shareLinkCopiedToast"
+    | "shareLinkLoadedToast"
+    | "settingsExportedToast"
+    | "settingsImportedToast"
+    | "invalidSettingsFileToast"
+    | "resultCopiedToast"
+    | "resultImageSavedToast"
+    | "templateSavedToast"
+    | "templateLoadedToast"
+    | "templateRenamedToast"
+    | "templateDeletedToast"
+    | "historyLoadedToast"
+    | "historyClearedToast"
+    | "shareLinkPastedToast"
+    | "shareLinkSharedToast";
+
+  interface ToastItem {
+    id: number;
+    message: ToastMessage;
+  }
+
   interface PlayerTemplate {
     id: string;
     name: string;
@@ -96,9 +118,7 @@ function App() {
   const [shareImportPasteError, setShareImportPasteError] = useState(false);
   const [shareImportShake, setShareImportShake] = useState(0);
   const [shareImportDone, setShareImportDone] = useState(false);
-  const [toastMessage, setToastMessage] = useState<
-    "shareLinkCopiedToast" | "shareLinkLoadedToast" | null
-  >(null);
+  const [toastItems, setToastItems] = useState<ToastItem[]>([]);
   const [excludedWeapons, setExcludedWeapons] = useState<string[]>([]);
   const [templates, setTemplates] = useState<PlayerTemplate[]>([]);
   const [lotteryTemplates, setLotteryTemplates] = useState<LotterySettingsTemplate[]>([]);
@@ -124,6 +144,7 @@ function App() {
   const language = i18n.language === "en" ? "en" : "ja";
   const [shareFormat, setShareFormat] = useState<"markdown" | "plain">("markdown");
   const leftPanelRef = usePanelRef();
+  const settingsFileInputRef = useRef<HTMLInputElement>(null);
   const historyButtonRef = useRef<HTMLButtonElement>(null);
   const historyMenuRef = useRef<HTMLDivElement>(null);
   const historySheetRef = useRef<HTMLDivElement>(null);
@@ -140,7 +161,8 @@ function App() {
   const resultAudioRef = useRef<HTMLAudioElement | null>(null);
   const detailSettingsLoadedRef = useRef(false);
   const shareUrlCacheRef = useRef(new Map<string, Promise<string>>());
-  const toastTimerRef = useRef<number | null>(null);
+  const toastTimersRef = useRef(new Map<number, number>());
+  const toastSequenceRef = useRef(0);
   const unlockHoldTimerRef = useRef<number | null>(null);
   const unlockHintTimerRef = useRef<number | null>(null);
   const unlockHoldCompletedRef = useRef(false);
@@ -721,11 +743,13 @@ function App() {
     setAllowDuplicates(item.allowDuplicates ?? false);
     setLotteryRule(item.rule ?? "random");
     setIsHistoryOpen(false);
+    showToast("historyLoadedToast");
   };
 
   const clearHistory = () => {
     setHistory([]);
     localStorage.removeItem("spla3-lottery-history");
+    showToast("historyClearedToast");
   };
 
   // Enterキーでも抽選できるようにする
@@ -840,6 +864,7 @@ function App() {
           url,
         });
         setIsShareMenuOpen(false);
+        showToast("shareLinkSharedToast");
         return;
       } catch {
         // キャンセル時はメニューを開いたままにする
@@ -858,13 +883,165 @@ function App() {
     window.setTimeout(() => setIsShareCopied(false), 2000);
   };
 
-  const showToast = (message: "shareLinkCopiedToast" | "shareLinkLoadedToast") => {
-    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
-    setToastMessage(message);
-    toastTimerRef.current = window.setTimeout(() => {
-      setToastMessage(null);
-      toastTimerRef.current = null;
-    }, 2800);
+  const showToast = (message: ToastMessage) => {
+    const id = ++toastSequenceRef.current;
+    const timer = window.setTimeout(() => {
+      toastTimersRef.current.delete(id);
+      setToastItems((previous) => previous.filter((item) => item.id !== id));
+    }, 3800);
+    toastTimersRef.current.set(id, timer);
+    setToastItems((previous) => [...previous, { id, message }].slice(-4));
+  };
+
+  const dismissToast = (id: number) => {
+    const timer = toastTimersRef.current.get(id);
+    if (timer !== undefined) window.clearTimeout(timer);
+    toastTimersRef.current.delete(id);
+    setToastItems((previous) => previous.filter((item) => item.id !== id));
+  };
+
+  const exportSettings = () => {
+    const payload = {
+      format: "spla3-detail-settings",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      settings: {
+        excludedWeapons,
+        templates,
+        lotteryTemplates,
+        accentTheme,
+        animationEnabled,
+        animationDuration,
+        soundEnabled,
+        soundVolume,
+        showWeaponFurigana,
+        detailSection,
+        persistPlayers,
+        savedPlayers: persistPlayers ? players : undefined,
+        autoDownloadUpdates,
+        updateCheckInterval,
+      },
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `spla3-settings-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("settingsExportedToast");
+  };
+
+  const importSettingsFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      if (file.size > 2 * 1024 * 1024) throw new Error("invalid");
+      const data: unknown = JSON.parse(await file.text());
+      const isRecord = (item: unknown): item is Record<string, unknown> =>
+        Boolean(item) && typeof item === "object" && !Array.isArray(item);
+      if (!isRecord(data) || data.format !== "spla3-detail-settings" || data.version !== 1) {
+        throw new Error("invalid");
+      }
+      if (!isRecord(data.settings)) throw new Error("invalid");
+      const value = data.settings;
+      const isPlayer = (item: unknown): item is Player =>
+        isRecord(item) && typeof item.id === "string" && typeof item.name === "string";
+      const validRules = ["random", "categoryRandom", "variety"];
+      const validDetailSections = [
+        "excluded",
+        "players",
+        "templates",
+        "animation",
+        "appearance",
+        "updates",
+      ];
+      const validTemplates =
+        Array.isArray(value.templates) &&
+        value.templates.every(
+          (item) =>
+            isRecord(item) &&
+            typeof item.id === "string" &&
+            typeof item.name === "string" &&
+            Array.isArray(item.players) &&
+            item.players.every(isPlayer),
+        );
+      const validLotteryTemplates =
+        Array.isArray(value.lotteryTemplates) &&
+        value.lotteryTemplates.every(
+          (item) =>
+            isRecord(item) &&
+            typeof item.id === "string" &&
+            typeof item.name === "string" &&
+            Array.isArray(item.categories) &&
+            item.categories.every((category) =>
+              WEAPON_CATEGORIES.includes(category as WeaponCategory),
+            ) &&
+            Array.isArray(item.subspecies) &&
+            item.subspecies.every((subspecies) =>
+              SUBSPECIES_TYPES.includes(subspecies as SubspeciesType),
+            ) &&
+            typeof item.allowDuplicates === "boolean" &&
+            validRules.includes(String(item.rule)),
+        );
+      const valid =
+        Array.isArray(value.excludedWeapons) &&
+        value.excludedWeapons.every((name) => typeof name === "string") &&
+        validTemplates &&
+        validLotteryTemplates &&
+        ["default", "orangeBlue"].includes(String(value.accentTheme)) &&
+        typeof value.animationEnabled === "boolean" &&
+        typeof value.animationDuration === "number" &&
+        value.animationDuration >= 0 &&
+        value.animationDuration <= 3000 &&
+        typeof value.soundEnabled === "boolean" &&
+        typeof value.soundVolume === "number" &&
+        value.soundVolume >= 0 &&
+        value.soundVolume <= 1 &&
+        typeof value.showWeaponFurigana === "boolean" &&
+        typeof value.persistPlayers === "boolean" &&
+        (!value.persistPlayers ||
+          (Array.isArray(value.savedPlayers) && value.savedPlayers.every(isPlayer))) &&
+        typeof value.autoDownloadUpdates === "boolean" &&
+        typeof value.updateCheckInterval === "number" &&
+        value.updateCheckInterval >= 0 &&
+        value.updateCheckInterval <= 24 &&
+        typeof value.detailSection === "string" &&
+        validDetailSections.includes(value.detailSection) &&
+        Number.isInteger(value.updateCheckInterval);
+      if (!valid) throw new Error("invalid");
+
+      setExcludedWeapons(value.excludedWeapons as string[]);
+      setTemplates(value.templates as PlayerTemplate[]);
+      setLotteryTemplates(value.lotteryTemplates as LotterySettingsTemplate[]);
+      setAccentTheme(value.accentTheme as AccentTheme);
+      setAnimationEnabled(value.animationEnabled as boolean);
+      setAnimationDuration(value.animationDuration as number);
+      setSoundEnabled(value.soundEnabled as boolean);
+      setSoundVolume(value.soundVolume as number);
+      setShowWeaponFurigana(value.showWeaponFurigana as boolean);
+      setPersistPlayers(value.persistPlayers as boolean);
+      if (value.persistPlayers) setPlayers(value.savedPlayers as Player[]);
+      setAutoDownloadUpdates(value.autoDownloadUpdates as boolean);
+      setUpdateCheckInterval(value.updateCheckInterval as number);
+      localStorage.setItem("spla3-auto-download-updates", String(value.autoDownloadUpdates));
+      localStorage.setItem("spla3-update-check-interval", String(value.updateCheckInterval));
+      if (window.electronAPI) {
+        void window.electronAPI.setAutoDownload(value.autoDownloadUpdates as boolean);
+        void window.electronAPI.setCheckInterval(value.updateCheckInterval as number);
+      }
+      setDetailSection(
+        value.detailSection === "updates" && !isElectron
+          ? "excluded"
+          : (value.detailSection as typeof detailSection),
+      );
+      showToast("settingsImportedToast");
+    } catch {
+      showToast("invalidSettingsFileToast");
+    } finally {
+      if (settingsFileInputRef.current) settingsFileInputRef.current.value = "";
+    }
   };
 
   // クリップボードへコピー
@@ -876,6 +1053,7 @@ function App() {
     try {
       await navigator.clipboard.writeText(text);
       setIsCopied(true);
+      showToast("resultCopiedToast");
       setTimeout(() => setIsCopied(false), 2000);
     } catch {
       // コピー失敗時のフォールバック（何もしない）
@@ -968,6 +1146,7 @@ function App() {
     link.href = canvas.toDataURL("image/png");
     link.click();
     setIsImageSaving(false);
+    showToast("resultImageSavedToast");
   };
 
   // シェアボタングループ
@@ -1183,6 +1362,7 @@ function App() {
       setShareImportText(text.trim());
       setShareImportError(false);
       setShareImportPasteError(false);
+      showToast("shareLinkPastedToast");
     } catch {
       setShareImportPasteError(true);
     }
@@ -1196,7 +1376,8 @@ function App() {
 
   useEffect(
     () => () => {
-      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      for (const timer of toastTimersRef.current.values()) window.clearTimeout(timer);
+      toastTimersRef.current.clear();
     },
     [],
   );
@@ -1939,6 +2120,7 @@ function App() {
                   );
                 }
                 setTemplateName("");
+                showToast("templateSavedToast");
               }}
               className="rounded-lg bg-(--accent-sub) px-3 py-2 text-xs font-bold text-(--accent-sub-foreground) transition cursor-pointer hover:bg-(--accent-main) hover:text-(--accent-main-foreground)"
               title="保存"
@@ -1963,6 +2145,7 @@ function App() {
                         onClick={() => {
                           setPlayers(template.players.map((player) => ({ ...player })));
                           setIsDetailsOpen(false);
+                          showToast("templateLoadedToast");
                         }}
                         className="min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-left text-sm font-bold text-slate-200 cursor-pointer transition hover:bg-slate-700 hover:text-(--accent-main)"
                       >
@@ -1999,6 +2182,7 @@ function App() {
                                 item.id === template.id ? { ...item, name: nextName } : item,
                               ),
                             );
+                          if (nextName) showToast("templateRenamedToast");
                         }}
                         className="rounded-lg p-2 transition text-slate-300 hover:bg-slate-700 hover:text-white cursor-pointer"
                       >
@@ -2008,9 +2192,10 @@ function App() {
                         type="button"
                         aria-label={t("deleteTemplate")}
                         title={t("deleteTemplate")}
-                        onClick={() =>
-                          setTemplates((prev) => prev.filter((item) => item.id !== template.id))
-                        }
+                        onClick={() => {
+                          setTemplates((prev) => prev.filter((item) => item.id !== template.id));
+                          showToast("templateDeletedToast");
+                        }}
                         className="rounded-lg p-2 transition text-slate-300 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
                       >
                         <lucideReact.Trash2 className="h-4 w-4" />
@@ -2048,6 +2233,7 @@ function App() {
                           setAllowDuplicates(template.allowDuplicates);
                           setLotteryRule(template.rule);
                           setIsDetailsOpen(false);
+                          showToast("templateLoadedToast");
                         }}
                         className="min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-left text-sm font-bold text-slate-200 cursor-pointer transition hover:bg-slate-700 hover:text-(--accent-main)"
                       >
@@ -2084,6 +2270,7 @@ function App() {
                                 item.id === template.id ? { ...item, name: nextName } : item,
                               ),
                             );
+                          if (nextName) showToast("templateRenamedToast");
                         }}
                         className="rounded-lg p-2 transition text-slate-300 hover:bg-slate-700 hover:text-white cursor-pointer"
                       >
@@ -2093,11 +2280,12 @@ function App() {
                         type="button"
                         aria-label={t("deleteTemplate")}
                         title={t("deleteTemplate")}
-                        onClick={() =>
+                        onClick={() => {
                           setLotteryTemplates((prev) =>
                             prev.filter((item) => item.id !== template.id),
-                          )
-                        }
+                          );
+                          showToast("templateDeletedToast");
+                        }}
                         className="rounded-lg p-2 transition text-slate-300 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
                       >
                         <lucideReact.Trash2 className="h-4 w-4" />
@@ -2366,6 +2554,10 @@ function App() {
         )}
       </div>
     </div>
+  );
+
+  const toastItemsToShow = toastItems.slice(
+    -(window.matchMedia("(max-width: 1023px)").matches ? 2 : 4),
   );
 
   return (
@@ -3307,6 +3499,13 @@ function App() {
             onClick={() => setIsDetailsOpen(false)}
           />
           <div className="relative z-10 flex max-h-[85vh] w-full flex-col rounded-t-3xl border-t border-slate-700 bg-slate-900 shadow-2xl animate-in slide-in-from-bottom duration-200 lg:h-[min(720px,90vh)] lg:max-h-[90vh] lg:max-w-4xl lg:rounded-3xl lg:border lg:slide-in-from-bottom-0 lg:zoom-in-95">
+            <input
+              ref={settingsFileInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(event) => void importSettingsFile(event.target.files?.[0])}
+            />
             <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
               <div className="flex min-w-0 items-center gap-2">
                 <h2 className="truncate font-bold text-white">{t("detailsSettings")}</h2>
@@ -3334,27 +3533,65 @@ function App() {
                   {isElectron && <option value="updates">{t("appUpdates")}</option>}
                 </select>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsDetailsOpen(false)}
-                title={t("closeMenu")}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer transition"
-              >
-                <lucideReact.X className="h-6 w-6" />
-              </button>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={exportSettings}
+                  title={t("exportSettings")}
+                  aria-label={t("exportSettings")}
+                  className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer transition"
+                >
+                  <lucideReact.Upload className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => settingsFileInputRef.current?.click()}
+                  title={t("importSettings")}
+                  aria-label={t("importSettings")}
+                  className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer transition"
+                >
+                  <lucideReact.Download className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsDetailsOpen(false)}
+                  title={t("closeMenu")}
+                  aria-label={t("closeMenu")}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer transition"
+                >
+                  <lucideReact.X className="h-6 w-6" />
+                </button>
+              </div>
             </div>
             {detailsContent}
           </div>
         </div>
       )}
-      {toastMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="pointer-events-none fixed bottom-5 right-5 z-100 flex max-w-[calc(100vw-2.5rem)] items-center gap-2 rounded-xl border border-emerald-400/40 bg-slate-900 px-4 py-3 text-sm font-bold text-white shadow-2xl animate-in slide-in-from-bottom-2 fade-in duration-200"
-        >
-          <lucideReact.CircleCheck className="h-5 w-5 shrink-0 text-emerald-400" />
-          <span>{t(toastMessage)}</span>
+      {toastItemsToShow.length > 0 && (
+        <div className="pointer-events-none fixed right-4 z-100 flex max-h-[calc(100dvh-6rem)] w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 overflow-hidden max-lg:top-[calc(env(safe-area-inset-top)+4.5rem)] max-lg:bottom-auto lg:bottom-4">
+          {toastItemsToShow.map(({ id, message }) => (
+            <div
+              key={id}
+              role="status"
+              aria-live="polite"
+              className={`toast-enter-right pointer-events-auto flex items-center gap-3 rounded-2xl border bg-slate-900 px-5 py-4 text-base font-bold text-white shadow-2xl ${message === "invalidSettingsFileToast" ? "border-red-400/40" : "border-emerald-400/40"}`}
+            >
+              {message === "invalidSettingsFileToast" ? (
+                <lucideReact.CircleAlert className="h-6 w-6 shrink-0 text-red-400" />
+              ) : (
+                <lucideReact.CircleCheck className="h-6 w-6 shrink-0 text-emerald-400" />
+              )}
+              <span className="min-w-0 flex-1">{t(message)}</span>
+              <button
+                type="button"
+                aria-label={t("closeMenu")}
+                onClick={() => dismissToast(id)}
+                className="shrink-0 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white cursor-pointer"
+              >
+                <lucideReact.X className="h-5 w-5" />
+              </button>
+            </div>
+          ))}
         </div>
       )}
     </div>
