@@ -62,6 +62,10 @@
 > You may also be prevented from launching the application by **Smart App Control** or your antivirus software.\
 > In such cases, please take appropriate measures, such as **adding this application to your exclusions**.
 
+> [!NOTE]
+>
+> This README contains screenshots from both older and newer versions of the app. The overview screenshot below shows the latest overall layout.
+
 ---
 
 ## Demo
@@ -86,6 +90,8 @@
 
 - ♻️ **Redraw** weapons for individual players
 
+- 🔒️ **Lock lottery results** to prevent accidental redraws
+
 - 🚫 **Exclude weapons** from the draw
 
 - 🔍 Filter weapons by **category / variant**
@@ -99,7 +105,7 @@
 
 - ↩️ **Drawing history**: Saves the conditions and results of the last 10 draws
 
-- 👥 **Player list templates**: Save teams you often play with
+- 👥 **Templates**: Save player lists and drawing settings
 
 - 🔗 **Share drawing conditions and results via URL**
 
@@ -143,6 +149,24 @@
 >    <img src=".github/readme/redraw_button.png" alt="redraw button"/>
 >    <figcaption align="left"><em>Redraw button</em></figcaption>
 > </figure>
+
+## Locking Lottery Results
+
+Press the **result lock button** to the left of the draw button to lock the current results and **prevent accidental redraws**.
+
+<figure>
+  <img src=".github/readme/lock_result.png" alt="result lock button">
+  <figcaption align="left"><em>Result lock button</em></figcaption>
+</figure>
+
+The lock button turns red when the results are locked.
+
+<figure>
+  <img src=".github/readme/locked_result.png" alt="locked result button">
+  <figcaption align="left"><em>Locked result button</em></figcaption>
+</figure>
+
+To unlock the results, **press and hold the button**.
 
 ## History
 
@@ -227,20 +251,20 @@ Press the settings button (↓) at the top to open the advanced settings.
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Save player list in browser | When enabled, the players from the most recent draw are saved in the browser and automatically shown the next time you open the app. |
 
-#### Player Templates
+#### Templates
 
-- You can save the current player list as a template.
+- You can save the current player list or drawing settings as a template.
 
 - Enter a template name and press the save button on the right. The saved template will then appear below.
 
 #### Drawing Animation
 
-| Setting                      | Description                                                                                                                 |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Enable drawing animation     | When enabled, an animation is played when drawing weapons.                                                                  |
-| Play drawing animation sound | When enabled, sound is played during the animation.                                                                         |
-| Volume                       | Adjusts the volume of the drawing animation sound.<br>This setting is shown when `Play drawing animation sound` is enabled. |
-| Animation length             | Adjusts the length of the animation.                                                                                        |
+| Setting                      | Description                                                                             |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| Enable drawing animation     | When enabled, an animation plays during a draw. Press the draw button again to skip it. |
+| Animation length             | Adjusts the length of the animation.                                                    |
+| Play drawing animation sound | When enabled, sound plays during the animation.                                         |
+| Volume                       | Adjusts the volume of the drawing animation sound.                                      |
 
 ## Supported Environments
 
