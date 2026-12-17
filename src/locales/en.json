@@ -84,6 +84,8 @@
   "shareDescription": "Share lottery settings and results",
   "loadShareLink": "Load a share link",
   "shareLinkPlaceholder": "Paste a share link",
+  "paste": "Paste",
+  "clipboardReadError": "Could not read the clipboard. Paste the link into the field directly.",
   "load": "Load",
   "invalidShareLink": "Could not load the share link. Check that it is valid.",
   "shareLinkLoaded": "Shared settings and results loaded!",

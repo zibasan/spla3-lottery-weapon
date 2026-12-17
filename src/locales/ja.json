@@ -84,6 +84,8 @@
   "shareDescription": "抽選条件と結果を共有",
   "loadShareLink": "共有リンクを読み込む",
   "shareLinkPlaceholder": "共有リンクを貼り付けてください...",
+  "paste": "貼り付け",
+  "clipboardReadError": "クリップボードを読み取れなかったよ。入力欄に直接貼り付けてね。",
   "load": "読み込む",
   "invalidShareLink": "共有リンクを読み込めなかったよ。リンクを確認してね。",
   "shareLinkLoaded": "共有内容を読み込んだよ！",

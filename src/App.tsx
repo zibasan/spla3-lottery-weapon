@@ -69,6 +69,7 @@ function App() {
   const [shareImportText, setShareImportText] = useState("");
   const [isShareImportOpen, setIsShareImportOpen] = useState(false);
   const [shareImportError, setShareImportError] = useState(false);
+  const [shareImportPasteError, setShareImportPasteError] = useState(false);
   const [shareImportShake, setShareImportShake] = useState(0);
   const [shareImportDone, setShareImportDone] = useState(false);
   const [excludedWeapons, setExcludedWeapons] = useState<string[]>([]);
@@ -1020,7 +1021,19 @@ function App() {
   const closeShareImport = () => {
     setShareImportText("");
     setShareImportError(false);
+    setShareImportPasteError(false);
     setIsShareImportOpen(false);
+  };
+
+  const pasteShareLink = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      setShareImportText(text.trim());
+      setShareImportError(false);
+      setShareImportPasteError(false);
+    } catch {
+      setShareImportPasteError(true);
+    }
   };
 
   useEffect(() => {
@@ -2430,11 +2443,29 @@ function App() {
               onChange={(event) => {
                 setShareImportText(event.target.value);
                 setShareImportError(false);
+                setShareImportPasteError(false);
                 setShareImportDone(false);
               }}
               placeholder={t("shareLinkPlaceholder")}
               className={`w-full resize-none h-37.75 break-all rounded-lg border bg-slate-800 px-3 py-2.5 font-number text-sm text-white placeholder:font-sans placeholder:text-slate-500 focus:outline-none ${shareImportError ? "share-link-shake border-red-400 focus:border-red-400" : "border-slate-600 focus:border-[#FEFD4A]"}`}
             />
+            <div className="mt-2 flex items-center justify-between gap-3">
+              {shareImportPasteError ? (
+                <p role="alert" className="text-sm text-red-400">
+                  {t("clipboardReadError")}
+                </p>
+              ) : (
+                <span />
+              )}
+              <button
+                type="button"
+                onClick={() => void pasteShareLink()}
+                className="flex shrink-0 items-center cursor-pointer gap-1.5 rounded-lg bg-slate-700/60 px-3.5 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-[#FEFD4A] hover:text-slate-900"
+              >
+                <lucideReact.ClipboardPaste className="h-4 w-4" />
+                {t("paste")}
+              </button>
+            </div>
             {shareImportError && (
               <p role="alert" className="mt-2 text-sm text-red-400">
                 {t("invalidShareLink")}
