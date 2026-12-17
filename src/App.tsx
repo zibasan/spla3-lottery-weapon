@@ -3443,11 +3443,29 @@ function App() {
             className="relative z-10 flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl border border-slate-700 bg-slate-900 shadow-2xl animate-in slide-in-from-bottom duration-200 lg:rounded-3xl lg:zoom-in-95"
           >
             <header className="flex shrink-0 items-center justify-between border-b border-slate-800 px-5 py-4">
-              <div>
-                <h2 id="release-notes-title" className="font-bold text-white">
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="min-w-0">
+                  <h2 id="release-notes-title" className="truncate font-bold text-white">
                   {t("releaseNotes")}
-                </h2>
-                <p className="mt-1 text-xs text-slate-400">{t("releaseNotesDescription")}</p>
+                  </h2>
+                  <p className="mt-1 hidden text-xs text-slate-400 sm:block">{t("releaseNotesDescription")}</p>
+                </div>
+                <select
+                  aria-label={t("releaseVersions")}
+                  value={activeReleaseVersion}
+                  onChange={(event) => {
+                    const version = event.target.value;
+                    setActiveReleaseVersion(version);
+                    document
+                      .getElementById(`release-version-${version.replace(/[^a-zA-Z0-9.-]/g, "-")}`)
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                  className="w-24 shrink-0 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-xs font-bold text-slate-200 outline-none cursor-pointer lg:hidden"
+                >
+                  {changelogVersions.map((version) => (
+                    <option key={version} value={version}>{version}</option>
+                  ))}
+                </select>
               </div>
               <button
                 type="button"
@@ -3459,7 +3477,7 @@ function App() {
               </button>
             </header>
             <div className="flex min-h-0 flex-1">
-              <aside className="w-32 shrink-0 overflow-y-auto border-r border-slate-800 p-2 custom-scrollbar sm:w-40 sm:p-3">
+              <aside className="hidden w-40 shrink-0 overflow-y-auto border-r border-slate-800 p-2 custom-scrollbar sm:p-3 lg:block">
                 <h3 className="mb-2 px-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">
                   {t("releaseVersions")}
                 </h3>
