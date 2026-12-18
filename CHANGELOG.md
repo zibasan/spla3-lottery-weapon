@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0](https://github.com/zibasan/spla3-lottery-weapon/compare/v1.0.0...v1.1.0) (2026-12-18)
+
+
+### Features
+
+* ウィンドウの最前面表示(Electron)を実装 ([#35](https://github.com/zibasan/spla3-lottery-weapon/issues/35)) ([9cfeed2](https://github.com/zibasan/spla3-lottery-weapon/commit/9cfeed2a2516c18f1306b0c56e99d1369d1a5ccf))
+* 全画面表示の切替ボタンを実装 ([#37](https://github.com/zibasan/spla3-lottery-weapon/issues/37)) ([9df5bb8](https://github.com/zibasan/spla3-lottery-weapon/commit/9df5bb86032ccbf61b7c563ada14e02b38b0cedb))
+
 ## [1.0.0](https://github.com/zibasan/spla3-lottery-weapon/compare/v0.19.0...v1.0.0) (2026-12-17)
 
 
