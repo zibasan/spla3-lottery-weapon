@@ -13,6 +13,7 @@ export interface UpdateInfo {
 }
 
 export interface ElectronAPI {
+  setAlwaysOnTop: (enabled: boolean) => Promise<boolean>;
   checkForUpdates: () => Promise<void>;
   startDownload: () => Promise<void>;
   quitAndInstall: () => Promise<void>;
