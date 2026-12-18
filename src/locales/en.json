@@ -65,6 +65,8 @@
   "closeMenu": "Close",
   "closeHistory": "Close history",
   "detailsSettings": "Advanced settings",
+  "enterFullscreen": "Enter fullscreen",
+  "exitFullscreen": "Exit fullscreen",
   "alwaysOnTopOn": "Always on top On",
   "alwaysOnTopOff": "Always on top Off",
   "other": "Other",

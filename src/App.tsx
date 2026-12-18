@@ -110,6 +110,9 @@ function App() {
   );
   const [isLanguageMenuOpen, setIsLanguageMenuOpen] = useState<boolean>(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(() =>
+    typeof document !== "undefined" && document.fullscreenElement !== null,
+  );
   const [isOtherMenuOpen, setIsOtherMenuOpen] = useState(false);
   const [shareImportText, setShareImportText] = useState("");
   const [isShareImportOpen, setIsShareImportOpen] = useState(false);
@@ -201,6 +204,24 @@ function App() {
 
   // macOS判定（ウィンドウコントロールの位置が左か右かの判断に使用）
   const isMac = typeof window !== "undefined" && navigator.userAgent.includes("Macintosh");
+
+  useEffect(() => {
+    const syncFullscreenState = () => setIsFullscreen(document.fullscreenElement !== null);
+    document.addEventListener("fullscreenchange", syncFullscreenState);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreenState);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch (error) {
+      console.error("Failed to toggle fullscreen mode", error);
+    }
+  };
 
   // アップデート関連State
   const [updateStatus, setUpdateStatus] = useState<
@@ -2672,6 +2693,20 @@ function App() {
               <span className="text-[10px] opacity-80">{alwaysOnTop ? "ON" : "OFF"}</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => void toggleFullscreen()}
+            title={t(isFullscreen ? "exitFullscreen" : "enterFullscreen")}
+            aria-label={t(isFullscreen ? "exitFullscreen" : "enterFullscreen")}
+            aria-pressed={isFullscreen}
+            className="flex items-center justify-center rounded-xl border border-slate-700 bg-slate-800 p-2 text-slate-300 transition hover:bg-slate-700 hover:text-white cursor-pointer"
+          >
+            {isFullscreen ? (
+              <lucideReact.Minimize className="h-5 w-5" />
+            ) : (
+              <lucideReact.Maximize className="h-5 w-5" />
+            )}
+          </button>
           <button
             type="button"
             onClick={() => setIsDetailsOpen(true)}
