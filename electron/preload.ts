@@ -13,6 +13,7 @@ export interface UpdateInfo {
 }
 
 export interface ElectronAPI {
+  setAlwaysOnTop: (enabled: boolean) => Promise<boolean>;
   checkForUpdates: () => Promise<void>;
   startDownload: () => Promise<void>;
   quitAndInstall: () => Promise<void>;
@@ -28,6 +29,7 @@ export interface ElectronAPI {
 }
 
 const electronAPI: ElectronAPI = {
+  setAlwaysOnTop: (enabled) => ipcRenderer.invoke("set-always-on-top", enabled),
   checkForUpdates: () => ipcRenderer.invoke("check-for-updates"),
   startDownload: () => ipcRenderer.invoke("start-download"),
   quitAndInstall: () => ipcRenderer.invoke("quit-and-install"),

@@ -131,6 +131,9 @@ function App() {
   const [soundVolume, setSoundVolume] = useState(0.7);
   const [showWeaponFurigana, setShowWeaponFurigana] = useState(true);
   const [persistPlayers, setPersistPlayers] = useState(false);
+  const [alwaysOnTop, setAlwaysOnTop] = useState(() =>
+    typeof localStorage !== "undefined" && localStorage.getItem("spla3-always-on-top") === "true",
+  );
   const [isRolling, setIsRolling] = useState(false);
   const [isResultLocked, setIsResultLocked] = useState(false);
   const [isUnlockHolding, setIsUnlockHolding] = useState(false);
@@ -190,6 +193,11 @@ function App() {
     (navigator.userAgent.includes("Electron") || !!window.electronAPI);
 
   const isPortable = Boolean(window.electron?.isPortable);
+
+  useEffect(() => {
+    if (!isElectron || !window.electronAPI) return;
+    void window.electronAPI.setAlwaysOnTop(alwaysOnTop);
+  }, [alwaysOnTop, isElectron]);
 
   // macOS判定（ウィンドウコントロールの位置が左か右かの判断に使用）
   const isMac = typeof window !== "undefined" && navigator.userAgent.includes("Macintosh");
@@ -2646,6 +2654,24 @@ function App() {
             </button>
           )}
 
+          {isElectron && (
+            <button
+              type="button"
+              onClick={() => {
+                const enabled = !alwaysOnTop;
+                setAlwaysOnTop(enabled);
+                localStorage.setItem("spla3-always-on-top", String(enabled));
+              }}
+              title={t(alwaysOnTop ? "alwaysOnTopOn" : "alwaysOnTopOff")}
+              aria-label={t(alwaysOnTop ? "alwaysOnTopOn" : "alwaysOnTopOff")}
+              aria-pressed={alwaysOnTop}
+              className={`mr-2 flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-bold transition cursor-pointer ${alwaysOnTop ? "border-(--accent-main) bg-(--accent-main)/20 text-(--accent-main) hover:bg-(--accent-main)/30" : "border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"}`}
+            >
+              <lucideReact.Pin className="h-4 w-4 rotate-45" />
+              <span>{t("alwaysOnTopOn").replace(" ON", "").replace(" On", "")}</span>
+              <span className="text-[10px] opacity-80">{alwaysOnTop ? "ON" : "OFF"}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setIsDetailsOpen(true)}

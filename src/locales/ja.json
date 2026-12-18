@@ -65,6 +65,8 @@
   "closeMenu": "閉じる",
   "closeHistory": "履歴を閉じる",
   "detailsSettings": "詳細設定",
+  "alwaysOnTopOn": "最前面表示 ON",
+  "alwaysOnTopOff": "最前面表示 OFF",
   "other": "その他",
   "excludedWeapons": "除外するブキ",
   "clearExcluded": "除外を全解除",

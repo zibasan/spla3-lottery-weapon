@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, ipcMain, shell } from "electron";
 import { autoUpdater } from "electron-updater";
 import { t } from "i18next";
+import { readFileSync, writeFileSync } from "node:fs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -11,6 +12,20 @@ const __dirname = path.dirname(__filename);
 const isDev = !app.isPackaged;
 
 let mainWindow: BrowserWindow | null = null;
+const alwaysOnTopSettingsPath = path.join(app.getPath("userData"), "window-settings.json");
+
+function readAlwaysOnTopSetting(): boolean {
+  try {
+    const settings = JSON.parse(readFileSync(alwaysOnTopSettingsPath, "utf8")) as {
+      alwaysOnTop?: unknown;
+    };
+    return settings.alwaysOnTop === true;
+  } catch {
+    return false;
+  }
+}
+
+let isAlwaysOnTop = readAlwaysOnTopSetting();
 
 // preload スクリプトのパス解決（mjs または js）
 function getPreloadPath(): string {
@@ -29,6 +44,7 @@ function createWindow() {
     minHeight: 600,
     icon: path.join(__dirname, "../public/favicon.png"),
     title: t("title"),
+    alwaysOnTop: isAlwaysOnTop,
     titleBarStyle: "hidden",
     titleBarOverlay: {
       color: "#0f172b",
@@ -149,6 +165,18 @@ ipcMain.handle("check-for-updates", async () => {
     const errorMsg = err instanceof Error ? err.message : String(err);
     mainWindow?.webContents.send("update-error", errorMsg);
   }
+});
+
+ipcMain.handle("set-always-on-top", (_event, enabled: boolean) => {
+  if (typeof enabled !== "boolean") return isAlwaysOnTop;
+  isAlwaysOnTop = enabled;
+  mainWindow?.setAlwaysOnTop(enabled);
+  try {
+    writeFileSync(alwaysOnTopSettingsPath, JSON.stringify({ alwaysOnTop: enabled }), "utf8");
+  } catch (err) {
+    console.error("Failed to save always-on-top setting:", err);
+  }
+  return isAlwaysOnTop;
 });
 
 ipcMain.handle("simulate-update", () => {
