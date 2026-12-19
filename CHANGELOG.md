@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/zibasan/spla3-lottery-weapon/compare/v1.1.0...v1.2.0) (2026-12-19)
+
+
+### Features
+
+* プレイヤーの抽選除外と並べ替えを実装 ([#38](https://github.com/zibasan/spla3-lottery-weapon/issues/38)) ([f9d96d5](https://github.com/zibasan/spla3-lottery-weapon/commit/f9d96d54d4da816e8ffc6c718844e87a992f9c77))
+
 ## [1.1.0](https://github.com/zibasan/spla3-lottery-weapon/compare/v1.0.0...v1.1.0) (2026-12-18)
 
 
