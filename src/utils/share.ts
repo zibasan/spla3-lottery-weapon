@@ -13,6 +13,8 @@ export interface CompactSharePayload {
   s: number[]; // subspecies indices
   p: [string, string][]; // [playerName, weaponName]
   n?: string[]; // player names（resultsと並びが違う場合のみ付与）
+  i?: number[]; // included player indexes when different from the first 8
+  q?: number[]; // roster indexes corresponding to result pairs
   x?: string[]; // excludedWeapons
 }
 
@@ -25,9 +27,9 @@ export interface SharePayload {
   subspecies: SubspeciesType[];
   allowDuplicates: boolean;
   rule: "random" | "categoryRandom" | "variety";
-  players: { id: string; name: string }[];
+  players: { id: string; name: string; included?: boolean }[];
   results: {
-    player: { id: string; name: string };
+    player: { id: string; name: string; included?: boolean };
     weapon: LotteryWeapon | null;
   }[];
   excludedWeapons?: string[];
@@ -109,6 +111,9 @@ export async function encodeShareToken(data: SharePayload): Promise<string> {
 
   const resultNames = data.results.map((r) => r.player.name);
   const playerNames = data.players.map((p) => p.name);
+  const includedIndexes = data.players
+    .map((player, index) => (player.included ?? index < 8 ? index : -1))
+    .filter((index) => index >= 0);
   const namesDiffers =
     playerNames.length > 0 &&
     (resultNames.length !== playerNames.length ||
@@ -125,6 +130,14 @@ export async function encodeShareToken(data: SharePayload): Promise<string> {
       .filter((i) => i >= 0),
     p: data.results.map((r) => [r.player.name, r.weapon?.name ?? ""]),
     n: namesDiffers ? playerNames : undefined,
+    i:
+      includedIndexes.length === Math.min(data.players.length, 8) &&
+      includedIndexes.every((index, position) => index === position)
+        ? undefined
+        : includedIndexes,
+    q: data.results.map((result) =>
+      data.players.findIndex((player) => player.id === result.player.id),
+    ),
     x:
       data.excludedWeapons && data.excludedWeapons.length > 0
         ? data.excludedWeapons
@@ -174,13 +187,19 @@ export async function decodeShareToken(
         ? compact.n
         : pairs.map(([playerName]) => playerName);
 
-    const players = playerNames.map((name) => ({
+    const includedIndexes = Array.isArray(compact.i)
+      ? new Set(compact.i)
+      : new Set(playerNames.map((_, index) => index).filter((index) => index < 8));
+    const players = playerNames.map((name, index) => ({
       id: crypto.randomUUID(),
       name,
+      included: includedIndexes.has(index),
     }));
 
     const results = pairs.map(([playerName, weaponName], index) => ({
-      player: players[index] ?? { id: crypto.randomUUID(), name: playerName },
+      player:
+        players[compact.q?.[index] ?? index] ??
+        { id: crypto.randomUUID(), name: playerName, included: true },
       weapon: weaponName ? (weaponMap.get(weaponName) ?? null) : null,
     }));
 

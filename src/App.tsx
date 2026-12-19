@@ -26,6 +26,7 @@ function App() {
   interface Player {
     id: string;
     name: string;
+    included: boolean;
   }
 
   interface PlayerResult {
@@ -89,13 +90,30 @@ function App() {
     ...SUBSPECIES_TYPES,
   ]);
   const [players, setPlayers] = useState<Player[]>([
-    { id: "1", name: t("player1") },
-    { id: "2", name: t("player2") },
+    { id: "1", name: t("player1"), included: true },
+    { id: "2", name: t("player2"), included: true },
   ]);
+  const [playerDropTarget, setPlayerDropTarget] = useState<{
+    id: string;
+    position: "before" | "after";
+  } | null>(null);
+  const activePlayers = players.filter((player) => player.included);
+  const normalizePlayers = (
+    items: Array<{ id: string; name: string; included?: boolean }>,
+  ): Player[] => {
+    let includedCount = 0;
+    return items.slice(0, 10).map((player, index) => {
+      const requested = player.included ?? index < 8;
+      const included = requested && includedCount < 8;
+      if (included) includedCount += 1;
+      return { ...player, included };
+    });
+  };
   const [allowDuplicates, setAllowDuplicates] = useState<boolean>(false);
   const [lotteryRule, setLotteryRule] = useState<"random" | "categoryRandom" | "variety">("random");
   const [results, setResults] = useState<PlayerResult[]>([]);
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
+  const [isPlayerListCollapsed, setIsPlayerListCollapsed] = useState(false);
   const [isSheetOpen, setIsSheetOpen] = useState<boolean>(false);
   const [isCopied, setIsCopied] = useState<boolean>(false);
   const [isImageSaving, setIsImageSaving] = useState<boolean>(false);
@@ -110,8 +128,8 @@ function App() {
   );
   const [isLanguageMenuOpen, setIsLanguageMenuOpen] = useState<boolean>(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(() =>
-    typeof document !== "undefined" && document.fullscreenElement !== null,
+  const [isFullscreen, setIsFullscreen] = useState(
+    () => typeof document !== "undefined" && document.fullscreenElement !== null,
   );
   const [isOtherMenuOpen, setIsOtherMenuOpen] = useState(false);
   const [shareImportText, setShareImportText] = useState("");
@@ -134,8 +152,9 @@ function App() {
   const [soundVolume, setSoundVolume] = useState(0.7);
   const [showWeaponFurigana, setShowWeaponFurigana] = useState(true);
   const [persistPlayers, setPersistPlayers] = useState(false);
-  const [alwaysOnTop, setAlwaysOnTop] = useState(() =>
-    typeof localStorage !== "undefined" && localStorage.getItem("spla3-always-on-top") === "true",
+  const [alwaysOnTop, setAlwaysOnTop] = useState(
+    () =>
+      typeof localStorage !== "undefined" && localStorage.getItem("spla3-always-on-top") === "true",
   );
   const [isRolling, setIsRolling] = useState(false);
   const [isResultLocked, setIsResultLocked] = useState(false);
@@ -167,6 +186,9 @@ function App() {
   const resultAudioRef = useRef<HTMLAudioElement | null>(null);
   const detailSettingsLoadedRef = useRef(false);
   const shareUrlCacheRef = useRef(new Map<string, Promise<string>>());
+  const playerSectionRef = useRef<HTMLElement>(null);
+  const draggedPlayerIdRef = useRef<string | null>(null);
+  const scrollSettingsPaneToBottomRef = useRef(false);
   const toastTimersRef = useRef(new Map<number, number>());
   const toastSequenceRef = useRef(0);
   const unlockHoldTimerRef = useRef<number | null>(null);
@@ -366,7 +388,7 @@ function App() {
           Array.isArray(settings.savedPlayers) &&
           settings.savedPlayers.length > 0
         ) {
-          setPlayers(settings.savedPlayers);
+          setPlayers(normalizePlayers(settings.savedPlayers));
         }
       }
       detailSettingsLoadedRef.current = true;
@@ -394,9 +416,14 @@ function App() {
                 setAllowDuplicates(shared.allowDuplicates ?? false);
                 setLotteryRule(shared.rule ?? "random");
                 if (restoredPlayers.length > 0) {
-                  setPlayers(restoredPlayers);
+                  setPlayers(normalizePlayers(restoredPlayers));
                 }
-                setResults(shared.results);
+                setResults(
+                  shared.results.map((result) => ({
+                    ...result,
+                    player: normalizePlayers([result.player])[0],
+                  })),
+                );
                 setExcludedWeapons(shared.excludedWeapons ?? []);
                 const cleanUrl = `${window.location.pathname}${window.location.hash}`;
                 window.history.replaceState({}, "", cleanUrl);
@@ -631,21 +658,77 @@ function App() {
   ).size;
 
   const isShortage =
-    lotteryRule === "variety"
-      ? availableCategoryCount < players.length
-      : allowDuplicates
-        ? availableWeaponCount === 0
-        : availableWeaponCount < players.length;
+    activePlayers.length === 0
+      ? true
+      : lotteryRule === "variety"
+        ? availableCategoryCount < activePlayers.length
+        : allowDuplicates
+          ? availableWeaponCount === 0
+          : availableWeaponCount < activePlayers.length;
+
+  useEffect(() => {
+    if (!scrollSettingsPaneToBottomRef.current) return;
+    scrollSettingsPaneToBottomRef.current = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      // renderSettings is mounted in both desktop and mobile layouts; use the visible one.
+      const sections = Array.from(document.querySelectorAll<HTMLElement>(".settings-player-container"));
+      const section = sections.filter((item) => item.getClientRects().length > 0).at(-1);
+      const scroller = section?.closest<HTMLElement>(".overflow-y-auto");
+      if (scroller) scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
+      else section?.scrollIntoView({ block: "end", behavior: "smooth" });
+    }));
+  }, [players.length, isPlayerListCollapsed]);
 
   const addPlayer = () => {
-    if (players.length >= 8) {
+    if (players.length >= 10) {
       return;
     }
     const nextNumber = players.length + 1;
+    scrollSettingsPaneToBottomRef.current = true;
     setPlayers((prev) => [
       ...prev,
-      { id: crypto.randomUUID(), name: `${t("player")}${nextNumber}` },
+      {
+        id: crypto.randomUUID(),
+        name: `${t("player")}${nextNumber}`,
+        included: nextNumber <= 8,
+      },
     ]);
+  };
+
+  const togglePlayerIncluded = (id: string, included: boolean) => {
+    if (included && activePlayers.length >= 8) return;
+    setPlayers((prev) =>
+      prev.map((player) => (player.id === id ? { ...player, included } : player)),
+    );
+  };
+
+  const movePlayer = (id: string, direction: -1 | 1) => {
+    setPlayers((prev) => {
+      const index = prev.findIndex((player) => player.id === id);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= prev.length) return prev;
+      const reordered = [...prev];
+      [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+      return reordered;
+    });
+  };
+
+  const reorderPlayer = (targetId: string, position: "before" | "after") => {
+    const draggedId = draggedPlayerIdRef.current;
+    draggedPlayerIdRef.current = null;
+    setPlayerDropTarget(null);
+    if (!draggedId || draggedId === targetId) return;
+    setPlayers((prev) => {
+      const from = prev.findIndex((player) => player.id === draggedId);
+      const targetIndex = prev.findIndex((player) => player.id === targetId);
+      if (targetIndex < 0) return prev;
+      const to = targetIndex + (position === "after" ? 1 : 0);
+      if (from < 0 || to < 0) return prev;
+      const reordered = [...prev];
+      const [dragged] = reordered.splice(from, 1);
+      reordered.splice(to > from ? to - 1 : to, 0, dragged);
+      return reordered;
+    });
   };
 
   const removePlayer = (id: string) => {
@@ -701,12 +784,12 @@ function App() {
       const drawnWeapons = drawWeapons({
         categories: selectedCategories,
         subspecies: selectedSubspecies,
-        count: players.length,
+        count: activePlayers.length,
         allowDuplicates,
         rule: lotteryRule,
         excludedWeapons,
       });
-      return players.map((player, index) => ({
+      return activePlayers.map((player, index) => ({
         player,
         weapon: drawnWeapons[index] ?? null,
       }));
@@ -752,7 +835,7 @@ function App() {
     isRolling,
     isResultLocked,
     lotteryRule,
-    players,
+    activePlayers,
     saveHistory,
     selectedCategories,
     selectedSubspecies,
@@ -765,7 +848,7 @@ function App() {
     setIsResultLocked(false);
     const restoredPlayers = item.results.map((r) => r.player);
     if (restoredPlayers.length > 0) {
-      setPlayers(restoredPlayers);
+      setPlayers(normalizePlayers(restoredPlayers));
     }
     setSelectedCategories(item.categories ?? [...WEAPON_CATEGORIES]);
     setSelectedSubspecies(item.subspecies ?? [...SUBSPECIES_TYPES]);
@@ -976,7 +1059,10 @@ function App() {
       if (!isRecord(data.settings)) throw new Error("invalid");
       const value = data.settings;
       const isPlayer = (item: unknown): item is Player =>
-        isRecord(item) && typeof item.id === "string" && typeof item.name === "string";
+        isRecord(item) &&
+        typeof item.id === "string" &&
+        typeof item.name === "string" &&
+        (item.included === undefined || typeof item.included === "boolean");
       const validRules = ["random", "categoryRandom", "variety"];
       const validDetailSections = [
         "excluded",
@@ -1051,7 +1137,7 @@ function App() {
       setSoundVolume(value.soundVolume as number);
       setShowWeaponFurigana(value.showWeaponFurigana as boolean);
       setPersistPlayers(value.persistPlayers as boolean);
-      if (value.persistPlayers) setPlayers(value.savedPlayers as Player[]);
+      if (value.persistPlayers) setPlayers(normalizePlayers(value.savedPlayers as Player[]));
       setAutoDownloadUpdates(value.autoDownloadUpdates as boolean);
       setUpdateCheckInterval(value.updateCheckInterval as number);
       localStorage.setItem("spla3-auto-download-updates", String(value.autoDownloadUpdates));
@@ -1376,8 +1462,13 @@ function App() {
     setSelectedSubspecies(shared.subspecies ?? [...SUBSPECIES_TYPES]);
     setAllowDuplicates(shared.allowDuplicates ?? false);
     setLotteryRule(shared.rule ?? "random");
-    if (restoredPlayers.length > 0) setPlayers(restoredPlayers);
-    setResults(shared.results);
+    if (restoredPlayers.length > 0) setPlayers(normalizePlayers(restoredPlayers));
+    setResults(
+      shared.results.map((result) => ({
+        ...result,
+        player: normalizePlayers([result.player])[0],
+      })),
+    );
     setIsResultLocked(false);
     setExcludedWeapons(shared.excludedWeapons ?? []);
     setShareImportPreview(null);
@@ -1658,7 +1749,10 @@ function App() {
       </section>
 
       {/* プレイヤー設定エリア */}
-      <section className="settings-player-container bg-slate-800/80 border border-slate-700 rounded-2xl p-5 lg:p-6 shadow-xl space-y-4">
+      <section
+        ref={playerSectionRef}
+        className="settings-player-container bg-slate-800/80 border border-slate-700 rounded-2xl p-5 lg:p-6 shadow-xl space-y-4"
+      >
         <div>
           <span className="text-sm font-bold text-slate-300 select-none">{t("drawRule")}</span>
           <div className="settings-rule-grid mt-2">
@@ -1692,44 +1786,134 @@ function App() {
           </p>
         </div>
         <div className="settings-player-heading">
-          <span className="settings-player-count text-sm font-bold text-slate-300 select-none">
-            {t("players")} ({players.length}
-            {t("people")})
-          </span>
-          <label
-            className={`settings-duplicate-toggle flex items-center gap-2.5 text-xs font-bold select-none ${lotteryRule === "variety" ? "text-slate-600 cursor-not-allowed" : "text-slate-300 cursor-pointer"}`}
+          <button
+            type="button"
+            onClick={() => {
+              scrollSettingsPaneToBottomRef.current = true;
+              setIsPlayerListCollapsed((collapsed) => !collapsed);
+            }}
+            aria-expanded={!isPlayerListCollapsed}
+            title={t(isPlayerListCollapsed ? "expandPlayerList" : "collapsePlayerList")}
+            className="settings-player-count flex items-center gap-1.5 text-sm font-bold text-slate-300 transition hover:text-white cursor-pointer"
           >
-            <span className="settings-duplicate-label">{t("allowDuplicates")}</span>
-            <div className="relative inline-flex shrink-0 items-center">
-              <input
-                type="checkbox"
-                checked={allowDuplicates}
-                onChange={(e) => setAllowDuplicates(e.target.checked)}
-                disabled={lotteryRule === "variety"}
-                className="sr-only peer"
-              />
-              <div className="relative w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:bg-(--accent-main) peer-disabled:opacity-40 transition-colors">
-                <span
-                  className={`absolute top-0.5 left-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[10px] font-black leading-none text-slate-700 shadow-[0_1px_4px_rgba(0,0,0,0.55)] transition-transform ${allowDuplicates ? "translate-x-4" : ""}`}
-                >
-                  {allowDuplicates ? (
-                    <lucideReact.Check className="h-2.5 w-2.5" strokeWidth={3} />
-                  ) : (
-                    <lucideReact.X className="h-2.5 w-2.5" strokeWidth={3} />
-                  )}
-                </span>
+            <span>{t("playersCount", { active: activePlayers.length, total: players.length })}</span>
+            {isPlayerListCollapsed ? (
+              <lucideReact.ChevronDown className="h-4 w-4" />
+            ) : (
+              <lucideReact.ChevronUp className="h-4 w-4" />
+            )}
+          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <label
+              className={`settings-duplicate-toggle flex items-center gap-2.5 text-xs font-bold select-none ${lotteryRule === "variety" ? "text-slate-600 cursor-not-allowed" : "text-slate-300 cursor-pointer"}`}
+            >
+              <span className="settings-duplicate-label">{t("allowDuplicates")}</span>
+              <div className="relative inline-flex shrink-0 items-center">
+                <input
+                  type="checkbox"
+                  checked={allowDuplicates}
+                  onChange={(e) => setAllowDuplicates(e.target.checked)}
+                  disabled={lotteryRule === "variety"}
+                  className="sr-only peer"
+                />
+                <div className="relative w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:bg-(--accent-main) peer-disabled:opacity-40 transition-colors">
+                  <span
+                    className={`absolute top-0.5 left-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[10px] font-black leading-none text-slate-700 shadow-[0_1px_4px_rgba(0,0,0,0.55)] transition-transform ${allowDuplicates ? "translate-x-4" : ""}`}
+                  >
+                    {allowDuplicates ? (
+                      <lucideReact.Check className="h-2.5 w-2.5" strokeWidth={3} />
+                    ) : (
+                      <lucideReact.X className="h-2.5 w-2.5" strokeWidth={3} />
+                    )}
+                  </span>
+                </div>
               </div>
-            </div>
-          </label>
+            </label>
+            <button
+              type="button"
+              onClick={addPlayer}
+              disabled={players.length >= 10}
+              title={t("addPlayer")}
+              aria-label={t("addPlayer")}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-600 bg-slate-700/70 text-slate-200 shadow-sm transition hover:border-(--accent-main)/70 hover:bg-(--accent-main) hover:text-(--accent-main-foreground) active:scale-95 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-slate-600 disabled:hover:bg-slate-700/70 disabled:hover:text-slate-200"
+            >
+              <lucideReact.Plus className="h-5 w-5" strokeWidth={2.5} />
+            </button>
+          </div>
         </div>
 
         {/* プレイヤー名入力リスト */}
-        <div className="space-y-2 max-h-47 overflow-y-auto pr-1.5 custom-scrollbar">
+        {!isPlayerListCollapsed && <div className="space-y-2">
           {players.map((player, index) => (
-            <div key={player.id} className="flex items-center gap-2">
-              <span className="text-xs font-bold text-slate-500 w-6 text-right font-number">
+            <div
+              key={player.id}
+              onDragOver={(event) => {
+                if (!draggedPlayerIdRef.current) return;
+                event.preventDefault();
+                const rect = event.currentTarget.getBoundingClientRect();
+                const position = event.clientY < rect.top + rect.height / 2 ? "before" : "after";
+                setPlayerDropTarget((current) =>
+                  current?.id === player.id && current.position === position
+                    ? current
+                    : { id: player.id, position },
+                );
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                const position = playerDropTarget?.id === player.id ? playerDropTarget.position : "before";
+                reorderPlayer(player.id, position);
+              }}
+              className={`player-row relative flex items-center gap-2 rounded-lg border-l-2 px-1.5 py-1 ${player.included ? "border-transparent" : "border-amber-400/80 bg-amber-400/5"}`}
+            >
+              {playerDropTarget?.id === player.id && (
+                <span
+                  className={`pointer-events-none absolute left-0 right-0 z-10 h-0.5 bg-(--accent-main) shadow-[0_0_6px_var(--accent-main)] ${playerDropTarget.position === "before" ? "-top-1" : "-bottom-1"}`}
+                />
+              )}
+              <span
+                className={`w-6 text-right font-number text-xs font-bold ${player.included ? "text-slate-500" : "text-amber-300 line-through decoration-amber-200 decoration-2"}`}
+              >
                 #{index + 1}
               </span>
+              <button
+                type="button"
+                draggable
+                onDragStart={(event) => {
+                  draggedPlayerIdRef.current = player.id;
+                  event.dataTransfer.effectAllowed = "move";
+                  const row = event.currentTarget.closest<HTMLElement>(".player-row");
+                  if (row) {
+                    const rect = row.getBoundingClientRect();
+                    event.dataTransfer.setDragImage(row, event.clientX - rect.left, event.clientY - rect.top);
+                  }
+                }}
+                onDragEnd={() => {
+                  draggedPlayerIdRef.current = null;
+                  setPlayerDropTarget(null);
+                }}
+                title={t("playerReorder")}
+                aria-label={t("playerReorder")}
+                className="hidden h-7 w-6 shrink-0 cursor-grab items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-700 hover:text-white active:cursor-grabbing lg:flex"
+              >
+                <lucideReact.GripVertical className="h-4 w-4" />
+              </button>
+              <label
+                title={t("includePlayer")}
+                className={`relative inline-flex h-7 w-7 shrink-0 items-center justify-center ${!player.included && activePlayers.length >= 8 ? "cursor-not-allowed opacity-40" : "cursor-pointer"}`}
+              >
+                <input
+                  type="checkbox"
+                  checked={player.included}
+                  disabled={!player.included && activePlayers.length >= 8}
+                  onChange={(event) => togglePlayerIncluded(player.id, event.target.checked)}
+                  aria-label={t("includePlayer")}
+                  className="peer sr-only"
+                />
+                <span className="flex h-6 w-6 items-center justify-center rounded-md border-2 border-slate-500 bg-slate-800 text-(--accent-main-foreground) shadow-sm transition peer-checked:border-(--accent-main) peer-checked:bg-(--accent-main) peer-focus-visible:ring-2 peer-focus-visible:ring-(--accent-sub) peer-disabled:cursor-not-allowed">
+                  {player.included && <lucideReact.Check className="h-4 w-4" strokeWidth={3} />}
+                </span>
+              </label>
               <input
                 type="text"
                 value={player.name}
@@ -1737,6 +1921,37 @@ function App() {
                 placeholder={`${t("player")} ${index + 1}`}
                 className="min-w-0 flex-1 bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-1.5 text-sm text-white focus:outline-none focus:border-(--accent-main) font-result transition-colors"
               />
+              {!player.included && (
+                <span
+                  title={t("excludedPlayerBadge")}
+                  aria-label={t("excludedPlayerBadge")}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-amber-400/15 text-amber-200"
+                >
+                  <lucideReact.UserRoundX className="h-4 w-4" />
+                </span>
+              )}
+              <div className="flex shrink-0 items-center gap-0.5 lg:hidden">
+                <button
+                  type="button"
+                  onClick={() => movePlayer(player.id, -1)}
+                  disabled={index === 0}
+                  title={t("movePlayerUp")}
+                  aria-label={t("movePlayerUp")}
+                  className="flex h-7 w-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                >
+                  <lucideReact.ChevronUp className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => movePlayer(player.id, 1)}
+                  disabled={index === players.length - 1}
+                  title={t("movePlayerDown")}
+                  aria-label={t("movePlayerDown")}
+                  className="flex h-7 w-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                >
+                  <lucideReact.ChevronDown className="h-4 w-4" />
+                </button>
+              </div>
               {players.length > 1 && (
                 <button
                   type="button"
@@ -1748,19 +1963,8 @@ function App() {
               )}
             </div>
           ))}
-        </div>
+        </div>}
 
-        {/* プレイヤー追加ボタン */}
-        {players.length < 8 && (
-          <button
-            type="button"
-            onClick={addPlayer}
-            className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-700 py-2 text-xs font-bold text-slate-400 transition hover:border-(--accent-main)/60 hover:text-(--accent-main) cursor-pointer font-button"
-          >
-            <lucideReact.Plus className="h-4 w-4" />
-            <span>{t("addPlayer").replace(/^[＋+]\s*/, "")}</span>
-          </button>
-        )}
       </section>
     </>
   );
@@ -1768,80 +1972,86 @@ function App() {
   // 結果カードリスト（個別再抽選ボタン付き）
   const renderResultsList = () => (
     <div className="space-y-3 w-full">
-      {results.map(({ player, weapon }, index) => (
-        <div
-          key={player.id}
-          className="bg-violet-950/95 border border-violet-700/70 rounded-2xl p-3 lg:px-5 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-3 lg:gap-4 transition hover:border-violet-400/80 min-h-17 transform-[perspective(800px)_rotateY(-2deg)_rotateZ(-1deg)]"
-        >
-          {/* 上段（スマホ） / 左側（PC）: プレイヤー名 */}
-          <div className="flex items-center justify-between lg:justify-start gap-2.5 shrink-0 min-w-28">
-            <div className="flex items-center gap-2 rounded-xl bg-violet-700/80 border border-violet-400/40 px-3 py-2 shadow-inner">
-              <span className="text-ms font-bold text-white font-number">#{index + 1}</span>
-              <span className="font-bold text-white font-result text-base">
-                {player.name || `プレイヤー${index + 1}`}
-              </span>
+      {results.map(({ player, weapon }, index) => {
+        const playerNumber = Math.max(
+          players.findIndex((item) => item.id === player.id) + 1,
+          index + 1,
+        );
+        return (
+          <div
+            key={player.id}
+            className="bg-violet-950/95 border border-violet-700/70 rounded-2xl p-3 lg:px-5 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-3 lg:gap-4 transition hover:border-violet-400/80 min-h-17 transform-[perspective(800px)_rotateY(-2deg)_rotateZ(-1deg)]"
+          >
+            {/* 上段（スマホ） / 左側（PC）: プレイヤー名 */}
+            <div className="flex items-center justify-between lg:justify-start gap-2.5 shrink-0 min-w-28">
+              <div className="flex items-center gap-2 rounded-xl bg-violet-700/80 border border-violet-400/40 px-3 py-2 shadow-inner">
+                <span className="text-ms font-bold text-white font-number">#{playerNumber}</span>
+                <span className="font-bold text-white font-result text-base">
+                  {player.name || `プレイヤー${playerNumber}`}
+                </span>
+              </div>
+
+              {/* スマホのみ上段右端に再抽選ボタンを配置 */}
+              <button
+                type="button"
+                onClick={() => handleRedrawSingle(player.id)}
+                disabled={isRolling || isResultLocked}
+                title={t("redrawWeapon", {
+                  name: player.name || `${t("player")} ${playerNumber}`,
+                })}
+                className="lg:hidden flex h-10 w-10 items-center justify-center rounded-xl bg-slate-700/60 p-2 hover:bg-(--accent-main) hover:text-(--accent-main-foreground) text-slate-300 transition active:scale-90 cursor-pointer shrink-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-700/60 disabled:hover:text-slate-300"
+              >
+                <lucideReact.RotateCcw className="h-5 w-5" />
+              </button>
             </div>
 
-            {/* スマホのみ上段右端に再抽選ボタンを配置 */}
-            <button
-              type="button"
-              onClick={() => handleRedrawSingle(player.id)}
-              disabled={isRolling || isResultLocked}
-              title={t("redrawWeapon", {
-                name: player.name || `${t("player")} ${index + 1}`,
-              })}
-              className="lg:hidden flex h-10 w-10 items-center justify-center rounded-xl bg-slate-700/60 p-2 hover:bg-(--accent-main) hover:text-(--accent-main-foreground) text-slate-300 transition active:scale-90 cursor-pointer shrink-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-700/60 disabled:hover:text-slate-300"
-            >
-              <lucideReact.RotateCcw className="h-5 w-5" />
-            </button>
-          </div>
-
-          {/* 下段（スマホ） / 右側（PC）: ブキ情報 ＆ PC用再抽選ボタン */}
-          <div className="flex items-center justify-between lg:justify-end gap-3 flex-1 min-w-0 pt-2 lg:pt-0 border-t border-violet-700/50 lg:border-t-0">
-            {weapon ? (
-              <div className="flex flex-wrap items-center justify-start lg:justify-end gap-x-2.5 gap-y-1 min-w-0 flex-1">
-                {/* カテゴリバッジ */}
-                <span
-                  className={`text-[10px] lg:text-[11px] font-semibold px-2 lg:px-2.5 py-0.5 rounded-full font-result shrink-0 ${isRolling ? "bg-slate-700/50 text-slate-500" : "bg-(--accent-main)/20 text-(--accent-main)"}`}
-                >
-                  {t(`weaponCategories.${weapon.category}`)}
-                </span>
-
-                {/* ブキ名 */}
-                <span
-                  className={`text-base lg:text-lg font-bold font-result ${isRolling ? "text-slate-500" : "text-white"}`}
-                >
-                  <WeaponName weapon={weapon} muted={isRolling} />
-                </span>
-
-                {/* 亜種ラベル */}
-                {weapon.subspeciesType && (
+            {/* 下段（スマホ） / 右側（PC）: ブキ情報 ＆ PC用再抽選ボタン */}
+            <div className="flex items-center justify-between lg:justify-end gap-3 flex-1 min-w-0 pt-2 lg:pt-0 border-t border-violet-700/50 lg:border-t-0">
+              {weapon ? (
+                <div className="flex flex-wrap items-center justify-start lg:justify-end gap-x-2.5 gap-y-1 min-w-0 flex-1">
+                  {/* カテゴリバッジ */}
                   <span
-                    className={`text-xs font-result shrink-0 ${isRolling ? "text-slate-500" : "text-slate-400"}`}
+                    className={`text-[10px] lg:text-[11px] font-semibold px-2 lg:px-2.5 py-0.5 rounded-full font-result shrink-0 ${isRolling ? "bg-slate-700/50 text-slate-500" : "bg-(--accent-main)/20 text-(--accent-main)"}`}
                   >
-                    ({t(`subspeciesCategories.${weapon.subspeciesType}`)})
+                    {t(`weaponCategories.${weapon.category}`)}
                   </span>
-                )}
-              </div>
-            ) : (
-              <p className="text-rose-400 text-xs py-1 font-result">{t("noWeapon")}</p>
-            )}
 
-            {/* PCの再抽選ボタン */}
-            <button
-              type="button"
-              onClick={() => handleRedrawSingle(player.id)}
-              disabled={isRolling || isResultLocked}
-              title={t("redrawWeapon", {
-                name: player.name || `${t("player")} ${index + 1}`,
-              })}
-              className="hidden lg:flex p-2 rounded-xl bg-slate-700/60 hover:bg-(--accent-main) hover:text-(--accent-main-foreground) text-slate-300 transition active:scale-90 cursor-pointer shrink-0 ml-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-700/60 disabled:hover:text-slate-300"
-            >
-              <lucideReact.RotateCcw className="w-4 h-4" />
-            </button>
+                  {/* ブキ名 */}
+                  <span
+                    className={`text-base lg:text-lg font-bold font-result ${isRolling ? "text-slate-500" : "text-white"}`}
+                  >
+                    <WeaponName weapon={weapon} muted={isRolling} />
+                  </span>
+
+                  {/* 亜種ラベル */}
+                  {weapon.subspeciesType && (
+                    <span
+                      className={`text-xs font-result shrink-0 ${isRolling ? "text-slate-500" : "text-slate-400"}`}
+                    >
+                      ({t(`subspeciesCategories.${weapon.subspeciesType}`)})
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <p className="text-rose-400 text-xs py-1 font-result">{t("noWeapon")}</p>
+              )}
+
+              {/* PCの再抽選ボタン */}
+              <button
+                type="button"
+                onClick={() => handleRedrawSingle(player.id)}
+                disabled={isRolling || isResultLocked}
+                title={t("redrawWeapon", {
+                  name: player.name || `${t("player")} ${playerNumber}`,
+                })}
+                className="hidden lg:flex p-2 rounded-xl bg-slate-700/60 hover:bg-(--accent-main) hover:text-(--accent-main-foreground) text-slate-300 transition active:scale-90 cursor-pointer shrink-0 ml-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-700/60 disabled:hover:text-slate-300"
+              >
+                <lucideReact.RotateCcw className="w-4 h-4" />
+              </button>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 
@@ -2172,7 +2382,9 @@ function App() {
                       <button
                         type="button"
                         onClick={() => {
-                          setPlayers(template.players.map((player) => ({ ...player })));
+                          setPlayers(
+                            normalizePlayers(template.players.map((player) => ({ ...player }))),
+                          );
                           setIsDetailsOpen(false);
                           showToast("templateLoadedToast");
                         }}
@@ -3024,7 +3236,7 @@ function App() {
           <Panel
             panelRef={leftPanelRef}
             defaultSize={450}
-            minSize={400}
+            minSize={550}
             collapsible={true}
             collapsedSize={0}
             collapsedThreshold={80}
@@ -3055,10 +3267,10 @@ function App() {
                       : isResultLocked
                         ? t("resultLocked")
                         : availableWeaponCount === 0
-                          ? `${t("noWeapon")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
+                          ? `${t("noWeapon")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${activePlayers.length}${t("people")})`
                           : isShortage
-                            ? `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
-                            : `${t("draw", { count: players.length })}`}
+                            ? `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${activePlayers.length}${t("people")})`
+                            : `${t("draw", { count: activePlayers.length })}`}
                   </button>
                 </div>
               </div>
@@ -3089,7 +3301,7 @@ function App() {
                 renderResultsList()
               ) : (
                 <div className="text-center text-slate-500 font-result py-24 select-none">
-                  {t("drawPrompt", { count: players.length })
+                  {t("drawPrompt", { count: activePlayers.length })
                     .split("\n")
                     .map((line) => (
                       <span className="block" key={line}>
@@ -3146,9 +3358,9 @@ function App() {
                 ) : availableWeaponCount === 0 ? (
                   `${t("noWeapon")} (${availableWeaponCount}${language === "ja" ? "ブキ" : " weapons"})`
                 ) : isShortage ? (
-                  `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${players.length}${t("people")})`
+                  `${t("notEnoughWeapons")} (${availableWeaponCount}${language === "ja" ? "ブキ / " : " weapons / "}${activePlayers.length}${t("people")})`
                 ) : (
-                  `${t("draw", { count: players.length })}`
+                  `${t("draw", { count: activePlayers.length })}`
                 )}
               </button>
             </div>
@@ -3427,7 +3639,9 @@ function App() {
               <section>
                 <h3 className="mb-2 text-sm font-bold text-slate-200">
                   {t("sharePreviewMembers", {
-                    count: shareImportPreview.players.length || shareImportPreview.results.length,
+                    count:
+                      shareImportPreview.players.filter((player) => player.included !== false)
+                        .length || shareImportPreview.results.length,
                   })}
                 </h3>
                 <ul className="max-h-56 space-y-2 overflow-y-auto">
