@@ -15,6 +15,7 @@ export interface CompactSharePayload {
   n?: string[]; // player names（resultsと並びが違う場合のみ付与）
   i?: number[]; // included player indexes when different from the first 8
   q?: number[]; // roster indexes corresponding to result pairs
+  h?: number[]; // result indexes whose weapon details are intentionally hidden
   x?: string[]; // excludedWeapons
 }
 
@@ -31,6 +32,7 @@ export interface SharePayload {
   results: {
     player: { id: string; name: string; included?: boolean };
     weapon: LotteryWeapon | null;
+    hidden?: boolean;
   }[];
   excludedWeapons?: string[];
 }
@@ -128,7 +130,7 @@ export async function encodeShareToken(data: SharePayload): Promise<string> {
     s: data.subspecies
       .map((sub) => SUBSPECIES_TYPES.indexOf(sub))
       .filter((i) => i >= 0),
-    p: data.results.map((r) => [r.player.name, r.weapon?.name ?? ""]),
+    p: data.results.map((r) => [r.player.name, r.hidden ? "" : r.weapon?.name ?? ""]),
     n: namesDiffers ? playerNames : undefined,
     i:
       includedIndexes.length === Math.min(data.players.length, 8) &&
@@ -138,6 +140,9 @@ export async function encodeShareToken(data: SharePayload): Promise<string> {
     q: data.results.map((result) =>
       data.players.findIndex((player) => player.id === result.player.id),
     ),
+    h: data.results.some((result) => result.hidden)
+      ? data.results.flatMap((result, index) => result.hidden ? [index] : [])
+      : undefined,
     x:
       data.excludedWeapons && data.excludedWeapons.length > 0
         ? data.excludedWeapons
@@ -201,6 +206,7 @@ export async function decodeShareToken(
         players[compact.q?.[index] ?? index] ??
         { id: crypto.randomUUID(), name: playerName, included: true },
       weapon: weaponName ? (weaponMap.get(weaponName) ?? null) : null,
+      hidden: compact.h?.includes(index) ?? false,
     }));
 
     return {
