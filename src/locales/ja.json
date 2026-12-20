@@ -118,6 +118,7 @@
   "selectAllResults": "全ての結果を選択",
   "deselectAllResults": "全ての結果の選択を解除",
   "selectedPlayersCount": "{{count}}人を選択中",
+  "clearResultSelection": "選択解除",
   "showSelectedResults": "選択した結果を表示",
   "hideSelectedResults": "選択した結果を非表示",
   "redrawSelectedResults": "選択した人を再抽選",

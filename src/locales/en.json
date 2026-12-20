@@ -118,6 +118,7 @@
   "selectAllResults": "Select all results",
   "deselectAllResults": "Deselect all results",
   "selectedPlayersCount": "{{count}} selected",
+  "clearResultSelection": "Clear selection",
   "showSelectedResults": "Show selected results",
   "hideSelectedResults": "Hide selected results",
   "redrawSelectedResults": "Redraw selected players",

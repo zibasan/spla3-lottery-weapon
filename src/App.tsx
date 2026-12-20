@@ -1388,7 +1388,11 @@ function App() {
                 </span>
               </>
             )}
-            <lucideReact.ChevronDown className="h-3.5 w-3.5" />
+            {isCopyFormatMenuOpen ? (
+              <lucideReact.ChevronDown className="h-3.5 w-3.5" />
+            ) : (
+              <lucideReact.ChevronUp className="h-3.5 w-3.5" />
+            )}
           </button>
           {isCopyFormatMenuOpen && (
             <div className="absolute bottom-full left-0 z-50 mb-2 min-w-36 rounded-xl border border-slate-700 bg-slate-900 p-1.5 shadow-2xl">
@@ -2100,11 +2104,21 @@ function App() {
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
         <button
           type="button"
+          onClick={() => setSelectedResultIds([])}
+          title={t("clearResultSelection")}
+          aria-label={t("clearResultSelection")}
+          className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-800 px-3 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white cursor-pointer"
+        >
+          <lucideReact.X className="h-4 w-4" />
+          <span>{t("clearResultSelection")}</span>
+        </button>
+        <button
+          type="button"
           onClick={redrawSelectedResults}
           disabled={isRolling || isResultLocked}
           title={t("redrawSelectedResultsLabel")}
           aria-label={t("redrawSelectedResultsLabel")}
-          className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-800 px-3 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+          className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-800 px-3 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-800 disabled:hover:text-slate-300 disabled:active:scale-100 cursor-pointer"
         >
           <lucideReact.RotateCcw className="h-4 w-4" />
           <span>{t("redrawSelectedResultsLabel")}</span>
@@ -2211,7 +2225,7 @@ function App() {
                   disabled={isRolling || isResultLocked}
                   title={t("redrawWeapon", { name: player.name || `${t("player")} ${playerNumber}` })}
                   aria-label={t("redrawWeapon", { name: player.name || `${t("player")} ${playerNumber}` })}
-                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-700/60 text-slate-300 transition hover:bg-(--accent-main) hover:text-(--accent-main-foreground) active:scale-90 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-700/60 text-slate-300 transition hover:bg-(--accent-main) hover:text-(--accent-main-foreground) active:scale-90 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-700/60 disabled:hover:text-slate-300 disabled:active:scale-100"
                 >
                   <lucideReact.RotateCcw className="h-4 w-4" />
                 </button>
