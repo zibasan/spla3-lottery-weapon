@@ -7,11 +7,6 @@
 
 * 抽選結果にタイムスタンプを表示 ([36872b5](https://github.com/zibasan/spla3-lottery-weapon/commit/36872b5dbc75f40c0c3785287014c7f707121eac))
 
-
-### Miscellaneous Chores
-
-* **main:** release 1.2.1 ([b721d2b](https://github.com/zibasan/spla3-lottery-weapon/commit/b721d2b484136e533371736ef624e936bf200f5a))
-
 ## [1.2.0](https://github.com/zibasan/spla3-lottery-weapon/compare/v1.1.0...v1.2.0) (2026-12-20)
 
 
