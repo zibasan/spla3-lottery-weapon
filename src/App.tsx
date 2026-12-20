@@ -114,6 +114,7 @@ function App() {
   const [allowDuplicates, setAllowDuplicates] = useState<boolean>(false);
   const [lotteryRule, setLotteryRule] = useState<"random" | "categoryRandom" | "variety">("random");
   const [results, setResults] = useState<PlayerResult[]>([]);
+  const [resultTimestamp, setResultTimestamp] = useState<Date | null>(null);
   const [selectedResultIds, setSelectedResultIds] = useState<string[]>([]);
   const selectedResults = results.filter((result) => selectedResultIds.includes(result.player.id));
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
@@ -315,38 +316,43 @@ function App() {
   }, [autoDownloadUpdates, updateCheckInterval]);
 
   /** 抽選条件＋結果から共有トークンURLを得る。同じペイロードは1回の生成に抑える */
-  const createShareUrl = useCallback((resultsToShare: PlayerResult[] = selectedResults.length > 0 ? selectedResults : results): Promise<string> => {
-    const payload: SharePayload = {
-      categories: selectedCategories,
-      subspecies: selectedSubspecies,
+  const createShareUrl = useCallback(
+    (
+      resultsToShare: PlayerResult[] = selectedResults.length > 0 ? selectedResults : results,
+    ): Promise<string> => {
+      const payload: SharePayload = {
+        categories: selectedCategories,
+        subspecies: selectedSubspecies,
+        allowDuplicates,
+        rule: lotteryRule,
+        players: resultsToShare.map((result) => result.player),
+        results: resultsToShare,
+        excludedWeapons,
+      };
+      const key = JSON.stringify(payload);
+      const cached = shareUrlCacheRef.current.get(key);
+      if (cached) return cached;
+      const promise = (async () => {
+        const origin = `${window.location.origin}${window.location.pathname}`;
+        return `${origin}?s=${await encodeShareToken(payload)}`;
+      })();
+      shareUrlCacheRef.current.set(key, promise);
+      if (shareUrlCacheRef.current.size > 50) {
+        const firstKey = shareUrlCacheRef.current.keys().next().value;
+        if (firstKey !== undefined) shareUrlCacheRef.current.delete(firstKey);
+      }
+      return promise;
+    },
+    [
+      selectedCategories,
+      selectedSubspecies,
       allowDuplicates,
-      rule: lotteryRule,
-      players: resultsToShare.map((result) => result.player),
-      results: resultsToShare,
+      lotteryRule,
+      results,
+      selectedResultIds,
       excludedWeapons,
-    };
-    const key = JSON.stringify(payload);
-    const cached = shareUrlCacheRef.current.get(key);
-    if (cached) return cached;
-    const promise = (async () => {
-      const origin = `${window.location.origin}${window.location.pathname}`;
-      return `${origin}?s=${await encodeShareToken(payload)}`;
-    })();
-    shareUrlCacheRef.current.set(key, promise);
-    if (shareUrlCacheRef.current.size > 50) {
-      const firstKey = shareUrlCacheRef.current.keys().next().value;
-      if (firstKey !== undefined) shareUrlCacheRef.current.delete(firstKey);
-    }
-    return promise;
-  }, [
-    selectedCategories,
-    selectedSubspecies,
-    allowDuplicates,
-    lotteryRule,
-    results,
-    selectedResultIds,
-    excludedWeapons,
-  ]);
+    ],
+  );
 
   useEffect(() => {
     try {
@@ -433,6 +439,7 @@ function App() {
                     player: normalizePlayers([result.player])[0],
                   })),
                 );
+                setResultTimestamp(new Date());
                 setExcludedWeapons(shared.excludedWeapons ?? []);
                 const cleanUrl = `${window.location.pathname}${window.location.hash}`;
                 window.history.replaceState({}, "", cleanUrl);
@@ -680,14 +687,18 @@ function App() {
   useEffect(() => {
     if (!scrollSettingsPaneToBottomRef.current) return;
     scrollSettingsPaneToBottomRef.current = false;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      // renderSettings is mounted in both desktop and mobile layouts; use the visible one.
-      const sections = Array.from(document.querySelectorAll<HTMLElement>(".settings-player-container"));
-      const section = sections.filter((item) => item.getClientRects().length > 0).at(-1);
-      const scroller = section?.closest<HTMLElement>(".overflow-y-auto");
-      if (scroller) scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
-      else section?.scrollIntoView({ block: "end", behavior: "smooth" });
-    }));
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        // renderSettings is mounted in both desktop and mobile layouts; use the visible one.
+        const sections = Array.from(
+          document.querySelectorAll<HTMLElement>(".settings-player-container"),
+        );
+        const section = sections.filter((item) => item.getClientRects().length > 0).at(-1);
+        const scroller = section?.closest<HTMLElement>(".overflow-y-auto");
+        if (scroller) scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
+        else section?.scrollIntoView({ block: "end", behavior: "smooth" });
+      }),
+    );
   }, [players.length, isPlayerListCollapsed]);
 
   const addPlayer = () => {
@@ -817,6 +828,7 @@ function App() {
         hidden: autoHideResults,
       }));
       setResults(completedResults);
+      setResultTimestamp(new Date());
       saveHistory(completedResults);
       stopLotteryRollSound();
       playLotterySound(true);
@@ -833,6 +845,7 @@ function App() {
         hidden: autoHideResults,
       }));
       setResults(newResults);
+      setResultTimestamp(new Date());
       saveHistory(newResults);
       if (animationEnabled && animationDuration <= 0) playLotterySound(true);
       return;
@@ -866,6 +879,7 @@ function App() {
   const restoreHistory = (item: LotteryHistory) => {
     setSelectedResultIds([]);
     setResults(item.results);
+    setResultTimestamp(new Date(item.createdAt));
     setIsResultLocked(false);
     const restoredPlayers = item.results.map((r) => r.player);
     if (restoredPlayers.length > 0) {
@@ -956,16 +970,14 @@ function App() {
 
     setResults((prev) =>
       prev.map((r) =>
-        r.player.id === playerId
-          ? { ...r, weapon: newWeapon, hidden: autoHideResults }
-          : r,
+        r.player.id === playerId ? { ...r, weapon: newWeapon, hidden: autoHideResults } : r,
       ),
     );
   };
 
   const setPlayerResultHidden = (playerId: string, hidden: boolean) => {
     setResults((previous) =>
-      previous.map((result) => result.player.id === playerId ? { ...result, hidden } : result),
+      previous.map((result) => (result.player.id === playerId ? { ...result, hidden } : result)),
     );
   };
 
@@ -978,7 +990,9 @@ function App() {
   const toggleResultSelected = (playerId: string, selected: boolean) => {
     setSelectedResultIds((previous) =>
       selected
-        ? previous.includes(playerId) ? previous : [...previous, playerId]
+        ? previous.includes(playerId)
+          ? previous
+          : [...previous, playerId]
         : previous.filter((id) => id !== playerId),
     );
   };
@@ -996,12 +1010,15 @@ function App() {
     if (isResultLocked || isRolling || selectedResultIds.length === 0) return;
     const nextResults = [...results];
     for (const playerId of selectedResultIds) {
-      let pool = ALL_WEAPONS.filter((weapon) =>
-        selectedCategories.includes(weapon.category) &&
-        !excludedWeapons.includes(weapon.name) &&
-        (!weapon.subspeciesType || selectedSubspecies.includes(weapon.subspeciesType)),
+      let pool = ALL_WEAPONS.filter(
+        (weapon) =>
+          selectedCategories.includes(weapon.category) &&
+          !excludedWeapons.includes(weapon.name) &&
+          (!weapon.subspeciesType || selectedSubspecies.includes(weapon.subspeciesType)),
       );
-      const otherResults = nextResults.filter((result) => result.player.id !== playerId && result.weapon);
+      const otherResults = nextResults.filter(
+        (result) => result.player.id !== playerId && result.weapon,
+      );
       if (lotteryRule === "variety") {
         const otherCategories = new Set(otherResults.map((result) => result.weapon?.category));
         pool = pool.filter((weapon) => !otherCategories.has(weapon.category));
@@ -1037,9 +1054,7 @@ function App() {
           : `${pName}: ${t("hiddenResultText")}`;
       }
       if (!weapon) {
-        return format === "markdown"
-          ? `- **${pName}**：${t("none")}`
-          : `${pName}: ${t("none")}`;
+        return format === "markdown" ? `- **${pName}**：${t("none")}` : `${pName}: ${t("none")}`;
       }
       const sub = weapon.subspeciesType
         ? `・${t(`subspeciesCategories.${weapon.subspeciesType}`)}`
@@ -1328,11 +1343,17 @@ function App() {
       context.fillText(`#${index + 1} ${player.name || `${t("player")} ${index + 1}`}`, 74, y + 43);
       context.fillStyle = mainAccent;
       context.font = `700 18px ${imageFont}, sans-serif`;
-      context.fillText(hidden ? t("hiddenResultText") : t(`weaponCategories.${weapon?.category}`) ?? t("none"), 350, y + 31);
+      context.fillText(
+        hidden ? t("hiddenResultText") : (t(`weaponCategories.${weapon?.category}`) ?? t("none")),
+        350,
+        y + 31,
+      );
       context.fillStyle = "#ffffff";
       context.font =
         language === "ja" ? `700 24px 'LINE Seed JP', sans-serif` : `700 24px 'Inter', sans-serif`;
-      const weaponName = hidden ? t("hiddenResultText") : (language === "ja" ? weapon?.name : weapon?.nameEn) ?? t("noMatchWeapons");
+      const weaponName = hidden
+        ? t("hiddenResultText")
+        : ((language === "ja" ? weapon?.name : weapon?.nameEn) ?? t("noMatchWeapons"));
       context.fillText(weaponName, 350, y + 57);
       if (!hidden && weapon?.ruby) {
         const rubyIndex = weaponName.indexOf(weapon.ruby.target);
@@ -1396,20 +1417,20 @@ function App() {
           </button>
           {isCopyFormatMenuOpen && (
             <div className="absolute bottom-full left-0 z-50 mb-2 min-w-36 rounded-xl border border-slate-700 bg-slate-900 p-1.5 shadow-2xl">
-            {(["markdown", "plain"] as const).map((format) => (
-              <button
-                key={format}
-                type="button"
-                onClick={() => {
-                  setShareFormat(format);
-                  setIsCopyFormatMenuOpen(false);
-                  void handleCopy(format);
-                }}
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-xs font-bold text-slate-300 transition hover:bg-slate-800 hover:text-white cursor-pointer"
-              >
-                {format === "markdown" ? t("markdown") : t("plain")}
-              </button>
-            ))}
+              {(["markdown", "plain"] as const).map((format) => (
+                <button
+                  key={format}
+                  type="button"
+                  onClick={() => {
+                    setShareFormat(format);
+                    setIsCopyFormatMenuOpen(false);
+                    void handleCopy(format);
+                  }}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-xs font-bold text-slate-300 transition hover:bg-slate-800 hover:text-white cursor-pointer"
+                >
+                  {format === "markdown" ? t("markdown") : t("plain")}
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -1900,7 +1921,9 @@ function App() {
             title={t(isPlayerListCollapsed ? "expandPlayerList" : "collapsePlayerList")}
             className="settings-player-count flex items-center gap-1.5 text-sm font-bold text-slate-300 transition hover:text-white cursor-pointer"
           >
-            <span>{t("playersCount", { active: activePlayers.length, total: players.length })}</span>
+            <span>
+              {t("playersCount", { active: activePlayers.length, total: players.length })}
+            </span>
             {isPlayerListCollapsed ? (
               <lucideReact.ChevronDown className="h-4 w-4" />
             ) : (
@@ -1947,148 +1970,163 @@ function App() {
         </div>
 
         {/* プレイヤー名入力リスト */}
-        {!isPlayerListCollapsed && <div className="space-y-2">
-          {players.map((player, index) => (
-            <div
-              key={player.id}
-              onDragOver={(event) => {
-                if (!draggedPlayerIdRef.current) return;
-                event.preventDefault();
-                const rect = event.currentTarget.getBoundingClientRect();
-                const position = event.clientY < rect.top + rect.height / 2 ? "before" : "after";
-                setPlayerDropTarget((current) =>
-                  current?.id === player.id && current.position === position
-                    ? current
-                    : { id: player.id, position },
-                );
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                const position = playerDropTarget?.id === player.id ? playerDropTarget.position : "before";
-                reorderPlayer(player.id, position);
-              }}
-              className={`player-row relative flex items-center gap-2 rounded-lg border-l-2 px-1.5 py-1 ${player.included ? "border-transparent" : "border-amber-400/80 bg-amber-400/5"}`}
-            >
-              {playerDropTarget?.id === player.id && (
-                <span
-                  className={`pointer-events-none absolute left-0 right-0 z-10 h-0.5 bg-(--accent-main) shadow-[0_0_6px_var(--accent-main)] ${playerDropTarget.position === "before" ? "-top-1" : "-bottom-1"}`}
-                />
-              )}
-              {player.included ? (
-                <span className="w-6 text-right font-number text-xs font-bold text-slate-500">
-                  #{players.slice(0, index + 1).filter((item) => item.included).length}
-                </span>
-              ) : (
-                <span className="w-6 shrink-0" aria-hidden="true" />
-              )}
-              <button
-                type="button"
-                draggable
-                onDragStart={(event) => {
-                  draggedPlayerIdRef.current = player.id;
-                  event.dataTransfer.effectAllowed = "move";
-                  const row = event.currentTarget.closest<HTMLElement>(".player-row");
-                  if (row) {
-                    const rect = row.getBoundingClientRect();
-                    event.dataTransfer.setDragImage(row, event.clientX - rect.left, event.clientY - rect.top);
-                  }
+        {!isPlayerListCollapsed && (
+          <div className="space-y-2">
+            {players.map((player, index) => (
+              <div
+                key={player.id}
+                onDragOver={(event) => {
+                  if (!draggedPlayerIdRef.current) return;
+                  event.preventDefault();
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const position = event.clientY < rect.top + rect.height / 2 ? "before" : "after";
+                  setPlayerDropTarget((current) =>
+                    current?.id === player.id && current.position === position
+                      ? current
+                      : { id: player.id, position },
+                  );
                 }}
-                onDragEnd={() => {
-                  draggedPlayerIdRef.current = null;
-                  setPlayerDropTarget(null);
+                onDrop={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  const position =
+                    playerDropTarget?.id === player.id ? playerDropTarget.position : "before";
+                  reorderPlayer(player.id, position);
                 }}
-                title={t("playerReorder")}
-                aria-label={t("playerReorder")}
-                className="hidden h-7 w-6 shrink-0 cursor-grab items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-700 hover:text-white active:cursor-grabbing lg:flex"
+                className={`player-row relative flex items-center gap-2 rounded-lg border-l-2 px-1.5 py-1 ${player.included ? "border-transparent" : "border-amber-400/80 bg-amber-400/5"}`}
               >
-                <lucideReact.GripVertical className="h-4 w-4" />
-              </button>
-              <label
-                title={t("includePlayer")}
-                className={`relative inline-flex h-7 w-7 shrink-0 items-center justify-center ${!player.included && activePlayers.length >= 8 ? "cursor-not-allowed opacity-40" : "cursor-pointer"}`}
-              >
+                {playerDropTarget?.id === player.id && (
+                  <span
+                    className={`pointer-events-none absolute left-0 right-0 z-10 h-0.5 bg-(--accent-main) shadow-[0_0_6px_var(--accent-main)] ${playerDropTarget.position === "before" ? "-top-1" : "-bottom-1"}`}
+                  />
+                )}
+                {player.included ? (
+                  <span className="w-6 text-right font-number text-xs font-bold text-slate-500">
+                    #{players.slice(0, index + 1).filter((item) => item.included).length}
+                  </span>
+                ) : (
+                  <span className="w-6 shrink-0" aria-hidden="true" />
+                )}
+                <button
+                  type="button"
+                  draggable
+                  onDragStart={(event) => {
+                    draggedPlayerIdRef.current = player.id;
+                    event.dataTransfer.effectAllowed = "move";
+                    const row = event.currentTarget.closest<HTMLElement>(".player-row");
+                    if (row) {
+                      const rect = row.getBoundingClientRect();
+                      event.dataTransfer.setDragImage(
+                        row,
+                        event.clientX - rect.left,
+                        event.clientY - rect.top,
+                      );
+                    }
+                  }}
+                  onDragEnd={() => {
+                    draggedPlayerIdRef.current = null;
+                    setPlayerDropTarget(null);
+                  }}
+                  title={t("playerReorder")}
+                  aria-label={t("playerReorder")}
+                  className="hidden h-7 w-6 shrink-0 cursor-grab items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-700 hover:text-white active:cursor-grabbing lg:flex"
+                >
+                  <lucideReact.GripVertical className="h-4 w-4" />
+                </button>
+                <label
+                  title={t("includePlayer")}
+                  className={`relative inline-flex h-7 w-7 shrink-0 items-center justify-center ${!player.included && activePlayers.length >= 8 ? "cursor-not-allowed opacity-40" : "cursor-pointer"}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={player.included}
+                    disabled={!player.included && activePlayers.length >= 8}
+                    onChange={(event) => togglePlayerIncluded(player.id, event.target.checked)}
+                    aria-label={t("includePlayer")}
+                    className="peer sr-only"
+                  />
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md border-2 border-slate-500 bg-slate-800 text-(--accent-main-foreground) shadow-sm transition peer-checked:border-(--accent-main) peer-checked:bg-(--accent-main) peer-focus-visible:ring-2 peer-focus-visible:ring-(--accent-sub) peer-disabled:cursor-not-allowed">
+                    {player.included && <lucideReact.Check className="h-4 w-4" strokeWidth={3} />}
+                  </span>
+                </label>
                 <input
-                  type="checkbox"
-                  checked={player.included}
-                  disabled={!player.included && activePlayers.length >= 8}
-                  onChange={(event) => togglePlayerIncluded(player.id, event.target.checked)}
-                  aria-label={t("includePlayer")}
-                  className="peer sr-only"
+                  type="text"
+                  value={player.name}
+                  onChange={(e) => updatePlayerName(player.id, e.target.value)}
+                  placeholder={`${t("player")} ${index + 1}`}
+                  className="min-w-0 flex-1 bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-1.5 text-sm text-white focus:outline-none focus:border-(--accent-main) font-result transition-colors"
                 />
-                <span className="flex h-6 w-6 items-center justify-center rounded-md border-2 border-slate-500 bg-slate-800 text-(--accent-main-foreground) shadow-sm transition peer-checked:border-(--accent-main) peer-checked:bg-(--accent-main) peer-focus-visible:ring-2 peer-focus-visible:ring-(--accent-sub) peer-disabled:cursor-not-allowed">
-                  {player.included && <lucideReact.Check className="h-4 w-4" strokeWidth={3} />}
-                </span>
-              </label>
-              <input
-                type="text"
-                value={player.name}
-                onChange={(e) => updatePlayerName(player.id, e.target.value)}
-                placeholder={`${t("player")} ${index + 1}`}
-                className="min-w-0 flex-1 bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-1.5 text-sm text-white focus:outline-none focus:border-(--accent-main) font-result transition-colors"
-              />
-              {!player.included && (
-                <span
-                  title={t("excludedPlayerBadge")}
-                  aria-label={t("excludedPlayerBadge")}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-amber-400/15 text-amber-200"
-                >
-                  <lucideReact.UserRoundX className="h-4 w-4" />
-                </span>
-              )}
-              <div className="flex shrink-0 items-center gap-0.5 lg:hidden">
-                <button
-                  type="button"
-                  onClick={() => movePlayer(player.id, -1)}
-                  disabled={index === 0}
-                  title={t("movePlayerUp")}
-                  aria-label={t("movePlayerUp")}
-                  className="flex h-7 w-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
-                >
-                  <lucideReact.ChevronUp className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => movePlayer(player.id, 1)}
-                  disabled={index === players.length - 1}
-                  title={t("movePlayerDown")}
-                  aria-label={t("movePlayerDown")}
-                  className="flex h-7 w-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
-                >
-                  <lucideReact.ChevronDown className="h-4 w-4" />
-                </button>
+                {!player.included && (
+                  <span
+                    title={t("excludedPlayerBadge")}
+                    aria-label={t("excludedPlayerBadge")}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-amber-400/15 text-amber-200"
+                  >
+                    <lucideReact.UserRoundX className="h-4 w-4" />
+                  </span>
+                )}
+                <div className="flex shrink-0 items-center gap-0.5 lg:hidden">
+                  <button
+                    type="button"
+                    onClick={() => movePlayer(player.id, -1)}
+                    disabled={index === 0}
+                    title={t("movePlayerUp")}
+                    aria-label={t("movePlayerUp")}
+                    className="flex h-7 w-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                  >
+                    <lucideReact.ChevronUp className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => movePlayer(player.id, 1)}
+                    disabled={index === players.length - 1}
+                    title={t("movePlayerDown")}
+                    aria-label={t("movePlayerDown")}
+                    className="flex h-7 w-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                  >
+                    <lucideReact.ChevronDown className="h-4 w-4" />
+                  </button>
+                </div>
+                {players.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => removePlayer(player.id)}
+                    className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-700/60 hover:bg-rose-500/80 text-slate-400 hover:text-white transition cursor-pointer text-xs font-bold"
+                  >
+                    <lucideReact.X className="h-4 w-4" />
+                  </button>
+                )}
               </div>
-              {players.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => removePlayer(player.id)}
-                  className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-700/60 hover:bg-rose-500/80 text-slate-400 hover:text-white transition cursor-pointer text-xs font-bold"
-                >
-                  <lucideReact.X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>}
-
+            ))}
+          </div>
+        )}
       </section>
     </>
   );
 
   // 結果カードリスト（個別再抽選ボタン付き）
-  const allResultsSelected = results.length > 0 && results.every((result) => selectedResultIds.includes(result.player.id));
-  const someResultsSelected = !allResultsSelected && results.some((result) => selectedResultIds.includes(result.player.id));
+  const allResultsSelected =
+    results.length > 0 && results.every((result) => selectedResultIds.includes(result.player.id));
+  const someResultsSelected =
+    !allResultsSelected && results.some((result) => selectedResultIds.includes(result.player.id));
   const renderAllResultsCheckbox = () => (
-    <label title={t(allResultsSelected ? "deselectAllResults" : "selectAllResults")} className="relative inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center">
+    <label
+      title={t(allResultsSelected ? "deselectAllResults" : "selectAllResults")}
+      className="relative inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center"
+    >
       <input
         type="checkbox"
         checked={allResultsSelected}
-        onChange={() => setSelectedResultIds(allResultsSelected ? [] : results.map((result) => result.player.id))}
+        onChange={() =>
+          setSelectedResultIds(allResultsSelected ? [] : results.map((result) => result.player.id))
+        }
         aria-checked={someResultsSelected ? "mixed" : allResultsSelected}
         aria-label={t(allResultsSelected ? "deselectAllResults" : "selectAllResults")}
         className="peer sr-only"
       />
-      <span className={`flex h-6 w-6 items-center justify-center rounded-md border-2 text-(--accent-main-foreground) shadow-sm transition peer-focus-visible:ring-2 peer-focus-visible:ring-(--accent-sub) ${allResultsSelected || someResultsSelected ? "border-(--accent-main) bg-(--accent-main)" : "border-slate-500 bg-slate-800"}`}>
+      <span
+        className={`flex h-6 w-6 items-center justify-center rounded-md border-2 text-(--accent-main-foreground) shadow-sm transition peer-focus-visible:ring-2 peer-focus-visible:ring-(--accent-sub) ${allResultsSelected || someResultsSelected ? "border-(--accent-main) bg-(--accent-main)" : "border-slate-500 bg-slate-800"}`}
+      >
         {allResultsSelected ? (
           <lucideReact.Check className="h-4 w-4" strokeWidth={3} />
         ) : someResultsSelected ? (
@@ -2098,45 +2136,66 @@ function App() {
     </label>
   );
 
-  const renderSelectedResultsBar = () => selectedResults.length > 0 ? (
-    <div className="selected-results-bar pointer-events-auto flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700/80 bg-slate-900/85 px-3 py-2 shadow-2xl backdrop-blur-md">
-      <span className="shrink-0 text-sm font-bold leading-5 text-white">{t("selectedPlayersCount", { count: selectedResults.length })}</span>
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-        <button
-          type="button"
-          onClick={() => setSelectedResultIds([])}
-          title={t("clearResultSelection")}
-          aria-label={t("clearResultSelection")}
-          className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-800 px-3 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white cursor-pointer"
-        >
-          <lucideReact.X className="h-4 w-4" />
-          <span>{t("clearResultSelection")}</span>
-        </button>
-        <button
-          type="button"
-          onClick={redrawSelectedResults}
-          disabled={isRolling || isResultLocked}
-          title={t("redrawSelectedResultsLabel")}
-          aria-label={t("redrawSelectedResultsLabel")}
-          className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-800 px-3 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-800 disabled:hover:text-slate-300 disabled:active:scale-100 cursor-pointer"
-        >
-          <lucideReact.RotateCcw className="h-4 w-4" />
-          <span>{t("redrawSelectedResultsLabel")}</span>
-        </button>
-        <button
-          type="button"
-          onClick={toggleSelectedResultsVisibility}
-          title={t(selectedResults.some((result) => result.hidden) ? "showSelectedResultsLabel" : "hideSelectedResultsLabel")}
-          aria-label={t(selectedResults.some((result) => result.hidden) ? "showSelectedResultsLabel" : "hideSelectedResultsLabel")}
-          className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-800 px-3 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white cursor-pointer"
-        >
-          {selectedResults.some((result) => result.hidden) ? <lucideReact.Eye className="h-4 w-4" /> : <lucideReact.EyeOff className="h-4 w-4" />}
-          <span>{t(selectedResults.some((result) => result.hidden) ? "showSelectedResultsLabel" : "hideSelectedResultsLabel")}</span>
-        </button>
-        {renderShareButtons()}
+  const renderSelectedResultsBar = () =>
+    selectedResults.length > 0 ? (
+      <div className="selected-results-bar pointer-events-auto flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700/80 bg-slate-900/85 px-3 py-2 shadow-2xl backdrop-blur-md">
+        <span className="shrink-0 text-sm font-bold leading-5 text-white">
+          {t("selectedPlayersCount", { count: selectedResults.length })}
+        </span>
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSelectedResultIds([])}
+            title={t("clearResultSelection")}
+            aria-label={t("clearResultSelection")}
+            className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-800 px-3 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white cursor-pointer"
+          >
+            <lucideReact.X className="h-4 w-4" />
+            <span>{t("clearResultSelection")}</span>
+          </button>
+          <button
+            type="button"
+            onClick={redrawSelectedResults}
+            disabled={isRolling || isResultLocked}
+            title={t("redrawSelectedResultsLabel")}
+            aria-label={t("redrawSelectedResultsLabel")}
+            className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-800 px-3 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-800 disabled:hover:text-slate-300 disabled:active:scale-100 cursor-pointer"
+          >
+            <lucideReact.RotateCcw className="h-4 w-4" />
+            <span>{t("redrawSelectedResultsLabel")}</span>
+          </button>
+          <button
+            type="button"
+            onClick={toggleSelectedResultsVisibility}
+            title={t(
+              selectedResults.some((result) => result.hidden)
+                ? "showSelectedResultsLabel"
+                : "hideSelectedResultsLabel",
+            )}
+            aria-label={t(
+              selectedResults.some((result) => result.hidden)
+                ? "showSelectedResultsLabel"
+                : "hideSelectedResultsLabel",
+            )}
+            className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-800 px-3 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white cursor-pointer"
+          >
+            {selectedResults.some((result) => result.hidden) ? (
+              <lucideReact.Eye className="h-4 w-4" />
+            ) : (
+              <lucideReact.EyeOff className="h-4 w-4" />
+            )}
+            <span>
+              {t(
+                selectedResults.some((result) => result.hidden)
+                  ? "showSelectedResultsLabel"
+                  : "hideSelectedResultsLabel",
+              )}
+            </span>
+          </button>
+          {renderShareButtons()}
+        </div>
       </div>
-    </div>
-  ) : null;
+    ) : null;
 
   const renderResultsList = () => (
     <div className="space-y-3 w-full">
@@ -2145,104 +2204,117 @@ function App() {
         return (
           <div key={player.id} className="flex items-center gap-2">
             <label
-              title={t("selectPlayerResult", { name: player.name || `${t("player")} ${playerNumber}` })}
+              title={t("selectPlayerResult", {
+                name: player.name || `${t("player")} ${playerNumber}`,
+              })}
               className="relative inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center"
             >
               <input
                 type="checkbox"
                 checked={selectedResultIds.includes(player.id)}
                 onChange={(event) => toggleResultSelected(player.id, event.target.checked)}
-                aria-label={t("selectPlayerResult", { name: player.name || `${t("player")} ${playerNumber}` })}
+                aria-label={t("selectPlayerResult", {
+                  name: player.name || `${t("player")} ${playerNumber}`,
+                })}
                 className="peer sr-only"
               />
               <span className="flex h-6 w-6 items-center justify-center rounded-md border-2 border-slate-500 bg-slate-800 text-(--accent-main-foreground) shadow-sm transition peer-checked:border-(--accent-main) peer-checked:bg-(--accent-main) peer-focus-visible:ring-2 peer-focus-visible:ring-(--accent-sub)">
-                {selectedResultIds.includes(player.id) && <lucideReact.Check className="h-4 w-4" strokeWidth={3} />}
+                {selectedResultIds.includes(player.id) && (
+                  <lucideReact.Check className="h-4 w-4" strokeWidth={3} />
+                )}
               </span>
             </label>
             <div className="min-w-0 flex-1 bg-violet-950/95 border border-violet-700/70 rounded-2xl p-3 lg:px-5 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-3 lg:gap-4 transition hover:border-violet-400/80 min-h-17 transform-[perspective(800px)_rotateY(-2deg)_rotateZ(-1deg)]">
-            {/* 上段（スマホ） / 左側（PC）: プレイヤー名 */}
-            <div className="flex items-center justify-between lg:justify-start gap-2.5 shrink-0 min-w-28">
-              <div className="flex items-center gap-2 rounded-xl bg-violet-700/80 border border-violet-400/40 px-3 py-2 shadow-inner">
-                <span className="text-ms font-bold text-white font-number">#{playerNumber}</span>
-                <span className="font-bold text-white font-result text-base">
-                  {player.name || `プレイヤー${playerNumber}`}
-                </span>
+              {/* 上段（スマホ） / 左側（PC）: プレイヤー名 */}
+              <div className="flex items-center justify-between lg:justify-start gap-2.5 shrink-0 min-w-28">
+                <div className="flex items-center gap-2 rounded-xl bg-violet-700/80 border border-violet-400/40 px-3 py-2 shadow-inner">
+                  <span className="text-ms font-bold text-white font-number">#{playerNumber}</span>
+                  <span className="font-bold text-white font-result text-base">
+                    {player.name || `プレイヤー${playerNumber}`}
+                  </span>
+                </div>
               </div>
 
-            </div>
-
-            {/* 下段（スマホ） / 右側（PC）: ブキ情報 ＆ PC用再抽選ボタン */}
-            <div className="relative flex items-center justify-between lg:justify-end gap-3 flex-1 min-w-0 pt-2 lg:pt-0 border-t border-violet-700/50 lg:border-t-0">
-              {hidden ? (
-                <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                  <span className="shrink-0 rounded-full bg-slate-700/50 px-2.5 py-0.5 text-[10px] font-semibold text-slate-300">{t("hiddenResultText")}</span>
-                  <span className="text-base font-bold text-slate-300">{t("hiddenResultText")}</span>
-                </div>
-              ) : weapon ? (
-                <div className="flex flex-wrap items-center justify-start lg:justify-end gap-x-2.5 gap-y-1 min-w-0 flex-1">
-                  {/* カテゴリバッジ */}
-                  <span
-                    className={`text-[10px] lg:text-[11px] font-semibold px-2 lg:px-2.5 py-0.5 rounded-full font-result shrink-0 ${isRolling ? "bg-slate-700/50 text-slate-500" : "bg-(--accent-main)/20 text-(--accent-main)"}`}
-                  >
-                    {t(`weaponCategories.${weapon.category}`)}
-                  </span>
-
-                  {/* ブキ名 */}
-                  <span
-                    className={`text-base lg:text-lg font-bold font-result ${isRolling ? "text-slate-500" : "text-white"}`}
-                  >
-                    <WeaponName weapon={weapon} muted={isRolling} />
-                  </span>
-
-                  {/* 亜種ラベル */}
-                  {weapon.subspeciesType && (
-                    <span
-                      className={`text-xs font-result shrink-0 ${isRolling ? "text-slate-500" : "text-slate-400"}`}
-                    >
-                      ({t(`subspeciesCategories.${weapon.subspeciesType}`)})
+              {/* 下段（スマホ） / 右側（PC）: ブキ情報 ＆ PC用再抽選ボタン */}
+              <div className="relative flex items-center justify-between lg:justify-end gap-3 flex-1 min-w-0 pt-2 lg:pt-0 border-t border-violet-700/50 lg:border-t-0">
+                {hidden ? (
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <span className="shrink-0 rounded-full bg-slate-700/50 px-2.5 py-0.5 text-[10px] font-semibold text-slate-300">
+                      {t("hiddenResultText")}
                     </span>
-                  )}
-                </div>
-              ) : (
-                <p className="text-rose-400 text-xs py-1 font-result">{t("noWeapon")}</p>
-              )}
+                    <span className="text-base font-bold text-slate-300">
+                      {t("hiddenResultText")}
+                    </span>
+                  </div>
+                ) : weapon ? (
+                  <div className="flex flex-wrap items-center justify-start lg:justify-end gap-x-2.5 gap-y-1 min-w-0 flex-1">
+                    {/* カテゴリバッジ */}
+                    <span
+                      className={`text-[10px] lg:text-[11px] font-semibold px-2 lg:px-2.5 py-0.5 rounded-full font-result shrink-0 ${isRolling ? "bg-slate-700/50 text-slate-500" : "bg-(--accent-main)/20 text-(--accent-main)"}`}
+                    >
+                      {t(`weaponCategories.${weapon.category}`)}
+                    </span>
 
-              <div className="flex shrink-0 items-center gap-1.5">
-                {!hidden && (
-                  <button
-                    type="button"
-                    onClick={() => setPlayerResultHidden(player.id, true)}
-                    title={t("hideResult")}
-                    aria-label={t("hideResult")}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-700/60 text-slate-300 transition hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground) cursor-pointer"
-                  >
-                    <lucideReact.EyeOff className="h-4 w-4" />
-                  </button>
+                    {/* ブキ名 */}
+                    <span
+                      className={`text-base lg:text-lg font-bold font-result ${isRolling ? "text-slate-500" : "text-white"}`}
+                    >
+                      <WeaponName weapon={weapon} muted={isRolling} />
+                    </span>
+
+                    {/* 亜種ラベル */}
+                    {weapon.subspeciesType && (
+                      <span
+                        className={`text-xs font-result shrink-0 ${isRolling ? "text-slate-500" : "text-slate-400"}`}
+                      >
+                        ({t(`subspeciesCategories.${weapon.subspeciesType}`)})
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-rose-400 text-xs py-1 font-result">{t("noWeapon")}</p>
                 )}
-                <button
-                  type="button"
-                  onClick={() => handleRedrawSingle(player.id)}
-                  disabled={isRolling || isResultLocked}
-                  title={t("redrawWeapon", { name: player.name || `${t("player")} ${playerNumber}` })}
-                  aria-label={t("redrawWeapon", { name: player.name || `${t("player")} ${playerNumber}` })}
-                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-700/60 text-slate-300 transition hover:bg-(--accent-main) hover:text-(--accent-main-foreground) active:scale-90 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-700/60 disabled:hover:text-slate-300 disabled:active:scale-100"
-                >
-                  <lucideReact.RotateCcw className="h-4 w-4" />
-                </button>
-              </div>
-              {hidden && (
-                <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-slate-950/75 backdrop-blur-[2px]">
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {!hidden && (
+                    <button
+                      type="button"
+                      onClick={() => setPlayerResultHidden(player.id, true)}
+                      title={t("hideResult")}
+                      aria-label={t("hideResult")}
+                      className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-700/60 text-slate-300 transition hover:bg-(--accent-sub) hover:text-(--accent-sub-foreground) cursor-pointer"
+                    >
+                      <lucideReact.EyeOff className="h-4 w-4" />
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setPlayerResultHidden(player.id, false)}
-                    className="flex items-center gap-2 rounded-xl border border-(--accent-main)/60 bg-slate-900/90 px-4 py-2 text-sm font-bold text-white shadow-lg transition hover:bg-(--accent-main) hover:text-(--accent-main-foreground) cursor-pointer"
+                    onClick={() => handleRedrawSingle(player.id)}
+                    disabled={isRolling || isResultLocked}
+                    title={t("redrawWeapon", {
+                      name: player.name || `${t("player")} ${playerNumber}`,
+                    })}
+                    aria-label={t("redrawWeapon", {
+                      name: player.name || `${t("player")} ${playerNumber}`,
+                    })}
+                    className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-700/60 text-slate-300 transition hover:bg-(--accent-main) hover:text-(--accent-main-foreground) active:scale-90 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-700/60 disabled:hover:text-slate-300 disabled:active:scale-100"
                   >
-                    <lucideReact.Eye className="h-4 w-4" />
-                    {t("showResult")}
+                    <lucideReact.RotateCcw className="h-4 w-4" />
                   </button>
                 </div>
-              )}
-            </div>
+                {hidden && (
+                  <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-slate-950/75 backdrop-blur-[2px]">
+                    <button
+                      type="button"
+                      onClick={() => setPlayerResultHidden(player.id, false)}
+                      className="flex items-center gap-2 rounded-xl border border-(--accent-main)/60 bg-slate-900/90 px-4 py-2 text-sm font-bold text-white shadow-lg transition hover:bg-(--accent-main) hover:text-(--accent-main-foreground) cursor-pointer"
+                    >
+                      <lucideReact.Eye className="h-4 w-4" />
+                      {t("showResult")}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         );
@@ -3501,48 +3573,59 @@ function App() {
             minSize={590}
             className="relative flex h-full min-h-0 flex-col items-center overflow-hidden"
           >
-            <div className={`custom-scrollbar min-h-0 w-full flex-1 overflow-y-auto px-6 ${selectedResults.length > 0 ? "pb-24" : "pb-6"}`}>
-            <div className="mx-auto w-full max-w-2xl py-2">
-              <div className="result-actions-header mb-6 pb-3 border-b border-slate-800">
-                <div className="flex min-w-0 items-center gap-3">
-                  {results.length > 0 && renderAllResultsCheckbox()}
-                  <span className="text-sm font-bold text-slate-400 font-result">
-                    {t("drawResults")} {results.length > 0 && `(${results.length}${language === "ja" ? "人分" : t("people")})`}
-                  </span>
-                  {results.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={toggleAllResultVisibility}
-                      title={t(hasHiddenResults ? "showAllResults" : "hideAllResults")}
-                      aria-label={t(hasHiddenResults ? "showAllResults" : "hideAllResults")}
-                      className="flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white cursor-pointer"
-                    >
-                      {hasHiddenResults ? <lucideReact.Eye className="h-4 w-4" /> : <lucideReact.EyeOff className="h-4 w-4" />}
-                      <span>{t(hasHiddenResults ? "showAllResults" : "hideAllResults")}</span>
-                    </button>
+            <div
+              className={`custom-scrollbar min-h-0 w-full flex-1 overflow-y-auto px-6 ${selectedResults.length > 0 ? "pb-24" : "pb-6"}`}
+            >
+              <div className="mx-auto w-full max-w-2xl py-2">
+                <div className="result-actions-header mb-6 pb-3 border-b border-slate-800">
+                  <div className="flex min-w-0 items-center gap-3">
+                    {results.length > 0 && renderAllResultsCheckbox()}
+                    <span className="text-sm font-bold text-slate-400 font-result">
+                      {t("drawResults")}{" "}
+                      {results.length > 0 &&
+                        `(${results.length}${language === "ja" ? "人分" : t("people")})`}
+                    </span>
+                    {results.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={toggleAllResultVisibility}
+                        title={t(hasHiddenResults ? "showAllResults" : "hideAllResults")}
+                        aria-label={t(hasHiddenResults ? "showAllResults" : "hideAllResults")}
+                        className="flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white cursor-pointer"
+                      >
+                        {hasHiddenResults ? (
+                          <lucideReact.Eye className="h-4 w-4" />
+                        ) : (
+                          <lucideReact.EyeOff className="h-4 w-4" />
+                        )}
+                        <span>{t(hasHiddenResults ? "showAllResults" : "hideAllResults")}</span>
+                      </button>
+                    )}
+                  </div>
+                  {results.length > 0 && resultTimestamp && (
+                    <span className="text-sm text-slate-400 font-number">
+                      {resultTimestamp.toLocaleString("ja-JP")}
+                    </span>
                   )}
                 </div>
-              </div>
 
-              {results.length > 0 ? (
-                renderResultsList()
-              ) : (
-                <div className="text-center text-slate-500 font-result py-24 select-none">
-                  {t("drawPrompt", { count: activePlayers.length })
-                    .split("\n")
-                    .map((line) => (
-                      <span className="block" key={line}>
-                        {line}
-                      </span>
-                    ))}
-                </div>
-              )}
-            </div>
+                {results.length > 0 ? (
+                  renderResultsList()
+                ) : (
+                  <div className="text-center text-slate-500 font-result py-24 select-none">
+                    {t("drawPrompt", { count: activePlayers.length })
+                      .split("\n")
+                      .map((line) => (
+                        <span className="block" key={line}>
+                          {line}
+                        </span>
+                      ))}
+                  </div>
+                )}
+              </div>
             </div>
             <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-4">
-              <div className="w-full">
-              {renderSelectedResultsBar()}
-              </div>
+              <div className="w-full">{renderSelectedResultsBar()}</div>
             </div>
           </Panel>
         </Group>
@@ -3557,12 +3640,15 @@ function App() {
           </div>
         ) : (
           // 【抽選後】：全面に結果リストを表示
-          <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain custom-scrollbar p-4 ${selectedResults.length > 0 ? "pb-64" : "pb-40"}`}>
+          <div
+            className={`min-h-0 flex-1 overflow-y-auto overscroll-contain custom-scrollbar p-4 ${selectedResults.length > 0 ? "pb-64" : "pb-40"}`}
+          >
             <div className="result-actions-header mb-4 pb-2 border-b border-slate-800">
               <div className="flex min-w-0 items-center gap-2">
                 {renderAllResultsCheckbox()}
                 <span className="text-xs font-bold text-slate-400 font-result">
-                  {t("drawResults")} ({results.length}{language === "ja" ? "人分" : t("people")})
+                  {t("drawResults")} ({results.length}
+                  {language === "ja" ? "人分" : t("people")})
                 </span>
                 <button
                   type="button"
@@ -3571,9 +3657,18 @@ function App() {
                   aria-label={t(hasHiddenResults ? "showAllResults" : "hideAllResults")}
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-300 transition hover:bg-slate-700 hover:text-white cursor-pointer"
                 >
-                  {hasHiddenResults ? <lucideReact.Eye className="h-4 w-4" /> : <lucideReact.EyeOff className="h-4 w-4" />}
+                  {hasHiddenResults ? (
+                    <lucideReact.Eye className="h-4 w-4" />
+                  ) : (
+                    <lucideReact.EyeOff className="h-4 w-4" />
+                  )}
                 </button>
               </div>
+              {resultTimestamp && (
+                <span className="text-xs text-slate-400 font-result">
+                  {resultTimestamp.toLocaleString("ja-JP")}
+                </span>
+              )}
             </div>
             {renderResultsList()}
           </div>
@@ -3913,10 +4008,10 @@ function App() {
                           {result?.hidden
                             ? t("hiddenResultText")
                             : result?.weapon
-                            ? language === "en"
-                              ? (result.weapon.nameEn ?? result.weapon.name)
-                              : result.weapon.name
-                            : t("noSharedWeapon")}
+                              ? language === "en"
+                                ? (result.weapon.nameEn ?? result.weapon.name)
+                                : result.weapon.name
+                              : t("noSharedWeapon")}
                         </span>
                       </li>
                     );
