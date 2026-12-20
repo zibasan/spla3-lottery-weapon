@@ -3557,7 +3557,7 @@ function App() {
           </div>
         ) : (
           // 【抽選後】：全面に結果リストを表示
-          <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain custom-scrollbar p-4 ${selectedResults.length > 0 ? "pb-[calc(11rem+env(safe-area-inset-bottom))]" : "pb-40"}`}>
+          <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain custom-scrollbar p-4 ${selectedResults.length > 0 ? "pb-64" : "pb-40"}`}>
             <div className="result-actions-header mb-4 pb-2 border-b border-slate-800">
               <div className="flex min-w-0 items-center gap-2">
                 {renderAllResultsCheckbox()}
