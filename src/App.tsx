@@ -116,6 +116,7 @@ function App() {
   const [results, setResults] = useState<PlayerResult[]>([]);
   const [resultTimestamp, setResultTimestamp] = useState<Date | null>(null);
   const [selectedResultIds, setSelectedResultIds] = useState<string[]>([]);
+  const [redrawSpinCount, setRedrawSpinCount] = useState<number>(0);
   const selectedResults = results.filter((result) => selectedResultIds.includes(result.player.id));
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
   const [isPlayerListCollapsed, setIsPlayerListCollapsed] = useState(false);
@@ -1036,10 +1037,11 @@ function App() {
       nextResults[currentIndex] = {
         ...nextResults[currentIndex],
         weapon: pool[Math.floor(Math.random() * pool.length)],
-        hidden: autoHideResults,
+        hidden: autoHideResults || nextResults[currentIndex].hidden,
       };
     }
     setResults(nextResults);
+    setRedrawSpinCount((previous) => previous + 1);
   };
 
   // シェア用テキストの生成（共有URLは非同期で解決する）
@@ -2161,7 +2163,10 @@ function App() {
             aria-label={t("redrawSelectedResultsLabel")}
             className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-800 px-3 text-xs font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-800 disabled:hover:text-slate-300 disabled:active:scale-100 cursor-pointer"
           >
-            <lucideReact.RotateCcw className="h-4 w-4" />
+            <lucideReact.RotateCcw
+              className="h-4 w-4 transition-transform duration-300 ease-out"
+              style={{ transform: `rotate(${-redrawSpinCount * 360}deg)` }}
+            />
             <span>{t("redrawSelectedResultsLabel")}</span>
           </button>
           <button
@@ -2299,7 +2304,10 @@ function App() {
                     })}
                     className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-700/60 text-slate-300 transition hover:bg-(--accent-main) hover:text-(--accent-main-foreground) active:scale-90 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-700/60 disabled:hover:text-slate-300 disabled:active:scale-100"
                   >
-                    <lucideReact.RotateCcw className="h-4 w-4" />
+                    <lucideReact.RotateCcw
+              className="h-4 w-4 transition-transform duration-300 ease-out"
+              style={{ transform: `rotate(${-redrawSpinCount * 360}deg)` }}
+            />
                   </button>
                 </div>
                 {hidden && (
