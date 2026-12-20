@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.2](https://github.com/zibasan/spla3-lottery-weapon/compare/v1.2.1...v1.2.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* 再抽選時に表示/非表示のステータスを保持するように変更 ([09aab65](https://github.com/zibasan/spla3-lottery-weapon/commit/09aab65db558388e20d73b6b5dfd9fb8e694ac98))
+
 ## [1.2.1](https://github.com/zibasan/spla3-lottery-weapon/compare/v1.2.0...v1.2.1) (2026-12-20)
 
 
