@@ -2145,7 +2145,7 @@ function App() {
         return (
           <div key={player.id} className="flex items-center gap-2">
             <label
-              title={t("selectPlayerResult")}
+              title={t("selectPlayerResult", { name: player.name || `${t("player")} ${playerNumber}` })}
               className="relative inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center"
             >
               <input
